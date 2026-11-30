@@ -39,6 +39,22 @@ kubectl get pods -n kube-system -o wide        # coredns · ebs-csi-controller �
 
 멤버를 코드에 적지 않는 이유: 공개 저장소에 사용자 이름 · ARN 을 남기지 않기 위해서다.
 
+## Pod Identity 역할(설계 4.2)
+
+파드의 AWS 권한은 ServiceAccount 마다 역할 하나로만 준다(업무 앱 파드에는 없음). 신뢰 정책은 모두 같은 세 조건(클러스터 · 네임스페이스 · ServiceAccount)이다.
+
+| ServiceAccount | 역할 이름 | 권한 | 파일 |
+|---|---|---|---|
+| `kube-system/ebs-csi-controller-sa` | `aws-lab-dev-ebs-csi` | `AmazonEBSCSIDriverPolicy` | `ebs-csi.tf` |
+| `kube-system/karpenter` | `aws-lab-dev-karpenter` | Karpenter 모듈 정책(인라인) | `karpenter.tf` |
+| `kube-system/aws-load-balancer-controller` | `aws-lab-dev-lbc` | 공식 IAM 정책 v3.7.0 그대로(`policies/`) | `pod-identity.tf` |
+| `kube-system/external-dns` | `aws-lab-dev-external-dns` | `aws.nube.it.kr` 영역 하나 — 변경은 `*.aws.nube.it.kr` 만(꼭대기 NS · SOA 제외), 조회 | `pod-identity.tf` |
+| `external-secrets/external-secrets` | `aws-lab-dev-external-secrets` | `aws-lab/*` 비밀 읽기 | `pod-identity.tf` |
+| `platform-jobs/db-account` | `aws-lab-dev-db-account` | `rds!db-*` 읽기, `aws-lab/*/*/db` 에 `PutSecretValue` | `pod-identity.tf` |
+
+- 컨트롤러(Helm 차트)의 `serviceAccount.name` · 설치 네임스페이스가 위 표와 다르면 파드가 자격 증명을 받지 못한다.
+- LBC 판을 올릴 때는 `policies/` 의 정책 파일과 차트 판을 같은 PR 에서 바꾼다(#81).
+
 ## 끄기 전에: PVC 삭제 ⚠️
 
 EBS CSI 드라이버가 PVC 로 만든 EBS 볼륨은 **Terraform 상태 밖**이다. PVC 를 지우지 않고 클러스터를 destroy 하면 볼륨이 남아 요금이 계속 나간다(gp3 GB당 월 약 0.09달러, 서울).
