@@ -45,10 +45,13 @@ locals {
   }
 }
 
+# 영역 꼭대기(aws.nube.it.kr)는 넣지 않는다(#89 리뷰) — 꼭대기의 NS · SOA 를 바꾸면 ns1 에서 받은 위임이 깨진다.
+# 꼭대기로 여는 서비스는 없다(ACM 인증서도 *.aws.nube.it.kr 하나). IAM StringLike 의 *.aws.nube.it.kr 은
+# 앞에 점이 있어야 맞으므로 꼭대기는 제외되고, 소유 표시 TXT(a-<이름>.aws.nube.it.kr)는 그대로 된다.
 variable "external_dns_record_names" {
-  description = "Record names external-dns may change (design 3.5: only under aws.nube.it.kr). Lowercase, no trailing dot, IAM wildcard."
+  description = "Record names external-dns may change (design 3.5: only under aws.nube.it.kr, zone apex excluded). Lowercase, no trailing dot, IAM wildcard."
   type        = list(string)
-  default     = ["*.aws.nube.it.kr", "aws.nube.it.kr"]
+  default     = ["*.aws.nube.it.kr"]
 }
 
 data "aws_iam_policy_document" "workload_trust" {

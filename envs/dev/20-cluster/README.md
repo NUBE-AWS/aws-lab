@@ -48,7 +48,7 @@ kubectl get pods -n kube-system -o wide        # coredns · ebs-csi-controller �
 | `kube-system/ebs-csi-controller-sa` | `aws-lab-dev-ebs-csi` | `AmazonEBSCSIDriverPolicy` | `ebs-csi.tf` |
 | `kube-system/karpenter` | `aws-lab-dev-karpenter` | Karpenter 모듈 정책(인라인) | `karpenter.tf` |
 | `kube-system/aws-load-balancer-controller` | `aws-lab-dev-lbc` | 공식 IAM 정책 v3.7.0 그대로(`policies/`) | `pod-identity.tf` |
-| `kube-system/external-dns` | `aws-lab-dev-external-dns` | `aws.nube.it.kr` 영역 하나의 레코드 변경 · 조회 | `pod-identity.tf` |
+| `kube-system/external-dns` | `aws-lab-dev-external-dns` | `aws.nube.it.kr` 영역 하나 — 변경은 `*.aws.nube.it.kr` 만(꼭대기 NS · SOA 제외), 조회 | `pod-identity.tf` |
 | `external-secrets/external-secrets` | `aws-lab-dev-external-secrets` | `aws-lab/*` 비밀 읽기 | `pod-identity.tf` |
 | `platform-jobs/db-account` | `aws-lab-dev-db-account` | `rds!db-*` 읽기, `aws-lab/*/*/db` 에 `PutSecretValue` | `pod-identity.tf` |
 
