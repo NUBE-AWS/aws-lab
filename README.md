@@ -102,12 +102,14 @@ CI 역할에는 명시적 거부가 붙어 있습니다(`00-foundation/ci-deny.t
 - 자동 apply가 실패해도 그 스택의 나머지 변경은 사람이 apply할 때 함께 적용됩니다.
 - PR plan(plan 역할)은 SSM 파라미터 값 · Secrets Manager 값을 읽지 못합니다. 비밀 값을 읽는 Terraform 자원(`aws_secretsmanager_secret_version` 데이터 등)을 더하면 PR plan이 실패합니다.
 
-## 경보 메일 구독 (각자 한 번)
+## 경보 메일 구독 (팀 그룹 메일 하나)
 
-`00-foundation`이 만든 SNS 주제 `aws-lab-alerts`로 CloudWatch 경보 · Budgets 알림이 옵니다. 메일 주소는 공개 저장소에 둘 수 없어 구독은 Terraform 밖에서 각자 만듭니다(#26).
+`00-foundation`이 만든 SNS 주제 `aws-lab-alerts`로 CloudWatch 경보 · Budgets 알림 · 감시 규칙(#44)이 옵니다. **팀 그룹 메일 하나**가 이 주제를 구독해 두 사람이 함께 받습니다(이미 구독 확인됨). 메일 주소는 공개 저장소에 둘 수 없어 구독은 Terraform 밖에서 만듭니다(#26).
+
+그룹 메일을 바꾸거나 구독이 지워졌을 때만 아래를 다시 합니다.
 
 1. 콘솔 → SNS → 주제 → `aws-lab-alerts` → **구독 생성**
-2. 프로토콜 `이메일`, 엔드포인트에 본인 메일 → 생성
+2. 프로토콜 `이메일`, 엔드포인트에 팀 그룹 메일 → 생성
 3. 받은 메일의 **Confirm subscription** 링크를 누름(누르기 전에는 「확인 대기 중」이라 메일이 오지 않음)
 
 ## 야간 점검 이슈가 오면
