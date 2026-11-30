@@ -1,6 +1,7 @@
 # main 에 병합되면 스택을 순서대로 plan · apply 한다(#16 · #41, 설계 7.4).
 #
-# - 대상은 envs/dev 의 00 · 10 · 20 · 30. bootstrap(상태 버킷) · 25-addons(클러스터 API) 는 사람이 한다.
+# - 대상은 envs/dev 의 00 · 10 · 20 · 30. bootstrap(상태 버킷)은 사람이 한다.
+# - 25-addons(클러스터 API)는 수동 실행(UP)에서만, 30 다음에 실행 중에만 EKS API 를 열어 적용한다(#93, 개발 환경 한정).
 # - 순서는 번호순(00 → 10 → 20 → 30). 한 job 안에서 차례로 돌려 순서를 보장하고, 앞이 실패하면 멈춘다.
 # - AWS 인증은 OIDC → GitHubActionsApply(main 브랜치만 받을 수 있음, 00-foundation/github-oidc.tf).
 # - 공개 저장소라 plan · apply 전문은 로그에 남기지 않는다(파일로만 두고 실패 때 Terraform 오류 제목 줄(Error:)만, 설계 7.4).
@@ -124,6 +125,9 @@ jobs:
           done
           # Terraform 은 TF_VAR_<변수 이름> 을 읽는다. list 값은 JSON 형식으로 받는다.
           echo "TF_VAR_cluster_endpoint_public_access_cidrs=$compact" >> "$GITHUB_ENV"
+          # 25-addons 의 allowed_cidrs(ALB 허용 주소)도 같은 두 사람 주소다(설계 10장 「두 사람의 접속 주소」, #93).
+          echo "TF_VAR_allowed_cidrs=$compact" >> "$GITHUB_ENV"
+          echo "KUBECONFIG=$RUNNER_TEMP/kubeconfig" >> "$GITHUB_ENV"
 
       - if: steps.ready.outputs.ok == 'true' && steps.pick.outputs.stacks != ''
         uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
@@ -222,6 +226,80 @@ jobs:
             echo "적용 완료 — $counts"
             echo "::endgroup::"
           done
+
+      # --- 25-addons(#93, 개발 환경 한정) — 수동 실행(UP)에서만, 00~30 이 끝난 뒤.
+      # 실행 중에만 EKS API 를 연다(러너 IP /32 · 적용 역할 임시 액세스 항목) → 25-addons plan · apply → 되돌림(always).
+      # push 에는 붙이지 않는다(push 경로에 25-addons 가 없고, 병합만으로 클러스터 안이 바뀌지 않게).
+      # PR plan 은 이 스택을 계속 건너뛴다 — plan 역할은 읽기 전용이라 임시 허용을 만들 수 없다.
+      - id: addons
+        name: 25-addons 대상 확인
+        if: github.event_name == 'workflow_dispatch' && steps.ready.outputs.ok == 'true'
+        env:
+          BASE_CIDRS: ${{ secrets.TF_VAR_CLUSTER_PUBLIC_ACCESS_CIDRS }}
+        run: |
+          set -euo pipefail
+          if [ ! -d envs/dev/25-addons ]; then
+            echo "| \`envs/dev/25-addons\` | 디렉터리 없음 — 건너뜀 |" >> "$GITHUB_STEP_SUMMARY"
+            echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ -z "$BASE_CIDRS" ]; then
+            echo "| \`envs/dev/25-addons\` | ❌ Secret TF_VAR_CLUSTER_PUBLIC_ACCESS_CIDRS 없음(#36) |" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Secret TF_VAR_CLUSTER_PUBLIC_ACCESS_CIDRS 가 없어 25-addons 를 적용할 수 없습니다(#36 · #93)."; exit 1
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+
+      - name: EKS 임시 허용(#93)
+        if: steps.addons.outputs.run == 'true'
+        env:
+          CLUSTER: aws-lab-dev # 20-cluster 의 cluster_name 과 같아야 한다
+          ROLE_ARN: ${{ secrets.AWS_APPLY_ROLE_ARN }}
+          BASE_CIDRS: ${{ secrets.TF_VAR_CLUSTER_PUBLIC_ACCESS_CIDRS }}
+        run: bash .github/scripts/eks-temp-access.sh open
+
+      - name: 25-addons apply(#93)
+        if: steps.addons.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          s=envs/dev/25-addons
+          log="$RUNNER_TEMP/tf.log"
+          fail() {
+            echo "| \`$s\` | ❌ $1 실패 |" >> "$GITHUB_STEP_SUMMARY"
+            grep -E '^(│ )?Error: ' "$log" || echo "(Error: 줄 없음 — 전문은 로컬에서 같은 명령으로)"
+            exit 1
+          }
+          terraform -chdir="$s" init -backend-config="$RUNNER_TEMP/backend.hcl" -no-color > "$log" 2>&1 || fail init
+          set +e
+          terraform -chdir="$s" plan -no-color -lock-timeout=120s -detailed-exitcode -out=tfplan > "$log" 2>&1
+          rc=$?
+          set -e
+          [ "$rc" -eq 1 ] && fail plan
+          if [ "$rc" -eq 0 ]; then
+            echo "| \`$s\` | 변경 없음 |" >> "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+          terraform -chdir="$s" show -json tfplan > "$RUNNER_TEMP/plan.json" 2> "$log" || fail "plan 읽기"
+          add=$(jq '[.resource_changes[]? | select(.change.actions | index("create"))] | length' "$RUNNER_TEMP/plan.json")
+          chg=$(jq '[.resource_changes[]? | select(.change.actions == ["update"])] | length' "$RUNNER_TEMP/plan.json")
+          del=$(jq '[.resource_changes[]? | select(.change.actions | index("delete"))] | length' "$RUNNER_TEMP/plan.json")
+          counts="add $add · change $chg · destroy $del"
+          echo "$counts"
+          # 다른 스택과 같은 규칙 — 수동 실행에서 destroy(교체 포함)가 나오면 멈춘다(#41).
+          if [ "$del" -gt 0 ]; then
+            echo "| \`$s\` | ⛔ 수동 실행에 destroy $del개($counts) — 멈춤 |" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::25-addons plan 에 destroy $del개가 있어 멈춥니다. 의도한 변경이면 로컬에서 적용합니다."
+            exit 1
+          fi
+          terraform -chdir="$s" apply -no-color -lock-timeout=120s tfplan > "$log" 2>&1 || fail apply
+          echo "| \`$s\` | ✅ $counts |" >> "$GITHUB_STEP_SUMMARY"
+          echo "적용 완료 — $counts"
+
+      # 앞 단계가 실패해도 임시 허용을 되돌린다(액세스 항목 삭제 · 허용 목록을 두 사람 주소로).
+      - name: EKS 임시 허용 되돌리기(#93)
+        if: always() && steps.addons.outputs.run == 'true'
+        env:
+          CLUSTER: aws-lab-dev
+          ROLE_ARN: ${{ secrets.AWS_APPLY_ROLE_ARN }}
+          BASE_CIDRS: ${{ secrets.TF_VAR_CLUSTER_PUBLIC_ACCESS_CIDRS }}
+        run: bash .github/scripts/eks-temp-access.sh close
 
   # 수동 실행 입력이 틀렸거나 main 이 아니면 이유를 남긴다(emergency-down 의 refused 와 같은 방식).
   refused:
