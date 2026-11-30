@@ -1,5 +1,6 @@
 # 20-cluster — 작업 뒤 삭제: EKS · 시스템 노드 그룹 · 애드온 · Karpenter(AWS 쪽) (설계 3.2 · 3.3, #35)
-# Karpenter(AWS 쪽)는 karpenter.tf, 사람의 액세스 항목은 access.tf, EBS CSI Pod Identity 역할은 ebs-csi.tf(설계 7.5, #50).
+# Karpenter(AWS 쪽)는 karpenter.tf, 사람의 액세스 항목은 access.tf, EBS CSI Pod Identity 역할은 ebs-csi.tf(설계 7.5, #50),
+# 나머지 워크로드 Pod Identity 역할(LBC · external-dns · External Secrets · db-account)은 pod-identity.tf(#81).
 
 data "aws_caller_identity" "current" {}
 data "aws_partition" "current" {}

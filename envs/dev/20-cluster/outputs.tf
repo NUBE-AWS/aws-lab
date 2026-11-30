@@ -27,3 +27,9 @@ output "node_security_group_id" {
   description = "노드 보안 그룹(30-data 의 RDS 5432 허용 출처)"
   value       = module.eks.node_security_group_id
 }
+
+# 워크로드 Pod Identity 역할(pod-identity.tf, #81) — 연결은 pod-identity.tf 가 만든다. 구축 뒤 확인용.
+output "workload_role_arns" {
+  description = "워크로드 Pod Identity 역할 ARN(키: lbc · external-dns · external-secrets · db-account)"
+  value       = { for k, r in aws_iam_role.workload : k => r.arn }
+}
