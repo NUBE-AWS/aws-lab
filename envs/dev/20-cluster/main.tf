@@ -142,6 +142,16 @@ module "eks" {
         service_account = local.ebs_csi_service_account
       }]
     }
+    # kubectl top · HPA 용 자원 지표(설계 3.2). EKS 커뮤니티 애드온이라 다른 애드온과 같은 방식으로 설치한다.
+    # 25-addons(Argo CD)보다 먼저 있어야 시스템 노드 자원을 kubectl top 으로 확인할 수 있다(#76).
+    # 시스템 노드의 테인트를 견디게 한다 — coredns 와 같은 형식. 설정 스키마에 tolerations 키가 있고
+    # 기본값도 같은 값이다(2026-11-30 describe-addon-configuration, v0.9.1-eksbuild.2). 기본값에 기대지 않고 적어 둔다.
+    metrics-server = {
+      addon_version = var.addon_versions["metrics-server"]
+      configuration_values = jsonencode({
+        tolerations = [{ key = "CriticalAddonsOnly", operator = "Exists" }]
+      })
+    }
   }
 
   # 사람의 액세스 항목 — 대상은 access.tf(IAM 그룹 aws-lab-admins 멤버, #50).
