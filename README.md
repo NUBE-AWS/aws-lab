@@ -21,7 +21,7 @@
 | `envs/dev/10-network/` | `dev/network/terraform.tfstate` | VPC · 서브넷 · NAT · 엔드포인트 | 작업 뒤 삭제 |
 | `envs/dev/20-cluster/` | `dev/cluster/terraform.tfstate` | EKS · 노드 그룹 · 애드온 · 액세스 항목 · Pod Identity 역할 | 작업 뒤 삭제 |
 | `envs/dev/30-data/` | `dev/data/terraform.tfstate` | RDS · DB 보안 그룹 | 작업 뒤 삭제 |
-| `envs/dev/25-addons/` | `dev/addons/terraform.tfstate` | Argo CD · 프로젝트 3개 · 루트 Application(지금은 사람이 로컬에서 적용, #93 이후 UP · DOWN 이 함께, #91) | 작업 뒤 삭제(맨 처음) |
+| `envs/dev/25-addons/` | `dev/addons/terraform.tfstate` | Argo CD · 프로젝트 3개 · 루트 Application(UP · DOWN 이 실행 중에만 EKS API 를 열어 함께 적용 · 삭제, #93 · #91) | 작업 뒤 삭제(맨 처음) |
 
 - 적용은 00 → 10 → 20 → 30 → 25(25-addons는 클러스터 안이라 맨 마지막), 삭제는 역순입니다(25가 맨 처음). 스택 사이의 값은 `terraform_remote_state`로 읽습니다.
 - 공통 백엔드 값은 `envs/dev/backend.hcl` 하나에 두고(Git 제외 — 버킷 이름에 계정 ID가 들어감), 상태 위치(key)는 스택마다 `versions.tf`에 고정합니다.
@@ -62,8 +62,8 @@ terraform apply
 | 언제 | 동작 | 비고 |
 |---|---|---|
 | 아침 켜기 | Actions → `terraform-apply` → Run workflow(main), 입력 `UP` | 00~30 plan → apply. plan에 destroy(교체 포함)가 있으면 그 스택에서 멈춤 |
-| 켠 뒤 | 사람이 로컬에서 `25-addons` apply(#91). **#93 이후에는 `UP`이 함께 함** | Argo CD · 루트 Application. 절차는 `envs/dev/25-addons/README.md` |
-| 끄기 전 | 사람이 설계 8.3 1항 → 로컬에서 `25-addons` destroy. **#93 이후에는 `DOWN`이 함께 함** | 하지 않으면 `DOWN`이 멈춤(#77). 같은 README |
+| 켤 때(25-addons) | **`UP`이 30 다음에 함께 적용**(#93) — 실행 중에만 EKS API를 열고(러너 IP `/32` · 적용 역할 임시 액세스 항목) 끝나면 되돌림 | Argo CD · 루트 Application. 로컬에서 직접 할 때는 `envs/dev/25-addons/README.md` |
+| 끌 때(25-addons) | **`DOWN`이 맨 앞에서 함께 정리**(#93) — 임시 허용 → 설계 8.3 1항(루트 자동 동기화 끄기 → 하위 Application 단계별 삭제 · AWS 쪽 0개 확인) → `25-addons` destroy | 8.3 1항이 멈추면 30 · 20 · 10도 지우지 않음(사람이 확인, 가이드 19.7) |
 | 작업 뒤 끄기 | Actions → `emergency-down` → Run workflow(main), 입력 `DOWN` | 30 → 20 → 10 삭제. 그 전에 PVC 삭제(20-cluster README) |
 
 - **PR 병합(push)으로는 지워진 스택을 만들지 않습니다.** 병합 때는 00-foundation과, 바뀐 스택 중 **켜져 있는 것만** 맞춥니다. 지워진 스택은 「⏭️ 지워진 상태 — 건너뜀」으로 남고 다음 아침 켜기 때 반영됩니다.
@@ -71,7 +71,10 @@ terraform apply
 - **20 · 30 스택 PR의 병합 시점(#34)**: 20 · 30의 plan은 10-network 출력을 읽어서, 10-network가 지워진 시간(작업 뒤)에는 plan과 `gate`가 실패합니다. 리뷰 · 승인은 언제든 해 두고, **다음 아침 켜기(`UP`) 뒤 PR의 Checks 탭에서 「Re-run failed jobs」**(실패한 plan과 `gate`가 함께 다시 돎) → 통과하면 병합합니다.
 - 수동 실행은 plan이 통과해도 apply에서 실패할 수 있습니다(예: #59). 실행 요약을 매번 확인합니다.
 - **`DOWN`을 누른 뒤 끝날 때까지 병합하지 않습니다(#86).** `emergency-down`과 병합(push)의 `terraform-apply`는 concurrency 그룹이 달라 서로 기다리지 않습니다. 켜져 있는 스택을 바꾸는 병합이 겹치면 상태 잠금을 두고 겨루거나, 지우는 중인 스택을 다시 맞출 수 있습니다(2026-11-27 #71 병합이 DOWN과 겹침, #74). 끄기 요약이 끝난 것을 보고 병합합니다.
-- **25-addons가 남아 있으면 `DOWN`은 아무것도 지우지 않고 멈춥니다(#77).** 맨 앞에서 25-addons 상태를 읽어 자원이 있으면 「⛔ 자원이 남아 있음」으로 실패합니다. 클러스터가 만든 자원(ALB · EBS · Karpenter EC2)은 클러스터 안 컨트롤러가 지워야 하므로, 사람이 설계 8.3 1항(루트 자동 동기화 끄기 → 업무 앱 → Gateway → NodePool → 컨트롤러 → 25-addons destroy)을 먼저 하고 다시 `DOWN`을 누릅니다. 25-addons 디렉터리가 아직 없으면 「25-addons 없음 — 확인 생략」으로 넘어갑니다.
+- **25-addons는 `DOWN`이 먼저 정리합니다(#93, 개발 환경 한정).** 맨 앞에서 25-addons 상태를 읽어 자원이 있으면, 실행 중에만 EKS API를 열고(`.github/scripts/eks-temp-access.sh`) 설계 8.3 1항을 자동으로 한 뒤(`.github/scripts/addons-down.sh`) 25-addons를 destroy합니다. 클러스터가 만든 자원(ALB · EBS · Karpenter EC2)은 클러스터 안 컨트롤러가 지워야 하기 때문입니다.
+  - **하위 Application에는 삭제 단계 라벨 `aws-lab/down-stage`가 있어야 합니다** — `"1"` 업무 앱, `"2"` Gateway · NodePool, `"3"` 컨트롤러. 라벨이 없는 하위 Application이 있으면 순서를 알 수 없으므로 아무것도 지우지 않고 멈춥니다.
+  - 컨트롤러(3단계)를 지우기 전에 클러스터 태그가 붙은 ALB · Karpenter EC2 · EBS가 0개인지 확인하고, 10분을 기다려도 남으면 멈춥니다.
+  - 임시 허용은 마지막 단계가 `always()`로 되돌립니다. 운영 단계에서는 이 경로를 지우고 사람이 하는 방식으로 되돌립니다(#93 「되돌리는 조건」).
 
 ## PR 병합에 필요한 검사 (#34)
 
