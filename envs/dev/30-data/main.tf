@@ -94,6 +94,27 @@ resource "aws_vpc_security_group_ingress_rule" "db_from_nodes" {
   description                  = "PostgreSQL from EKS nodes (design 6.1 and 5.1)"
 }
 
+# --- 3-1단계: DB 로그 그룹 (#112) ---
+# RDS 가 내보낼 로그 그룹을 Terraform 이 먼저 만든다. RDS 에 맡기면 보존 기간이 무기한이고
+# destroy 뒤에도 남는다(EKS 로그와 같은 이유, 설계 3.2). 이름은 RDS 가 정한 형식 그대로여야 한다.
+# - postgresql: 서버 로그 — 거부된 접속(예: TLS 없는 접속의 pg_hba 거부) · 오류가 남는다
+# - upgrade:    판 올리기 기록
+#
+# Trivy 예외(설계상 의도):
+# - AWS-0017 고객 관리 키 아님: 로그 그룹은 기본 암호화(AWS 관리)로 둔다. 고객 관리 키를 쓰려면 키 정책에
+#   CloudWatch Logs 서비스 허용을 더해야 하는데, 보존 7일 · 매일 지우는 로그에 비해 범위가 크다
+locals {
+  rds_log_exports = ["postgresql", "upgrade"]
+}
+
+#trivy:ignore:AWS-0017
+resource "aws_cloudwatch_log_group" "rds" {
+  for_each = toset(local.rds_log_exports)
+
+  name              = "/aws/rds/instance/${var.identifier}/${each.key}"
+  retention_in_days = 7
+}
+
 # --- 4단계: DB 인스턴스 (설계 6.1 · 11장 「데이터」) ---
 # ⚠️ 켜 두면 요금: db.t4g.small 시간당 약 0.051달러 + gp3 20GB. 매일 emergency-down 이 30 부터 지운다.
 #
@@ -147,4 +168,9 @@ resource "aws_db_instance" "postgres" {
   deletion_protection      = false
   skip_final_snapshot      = true
   delete_automated_backups = true
+
+  # 로그 내보내기(#112): 로그 그룹이 먼저 있어야 한다 — 순서가 바뀌면 RDS 가 무기한 보존 그룹을 먼저 만들고
+  # Terraform 은 「이미 있음」으로 실패한다. destroy 때는 반대로 인스턴스가 먼저 지워진다.
+  enabled_cloudwatch_logs_exports = local.rds_log_exports
+  depends_on                      = [aws_cloudwatch_log_group.rds]
 }
