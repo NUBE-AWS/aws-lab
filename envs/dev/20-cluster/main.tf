@@ -205,6 +205,12 @@ module "eks" {
       iam_role_additional_policies = {
         ecr_pull_through_first_pull = aws_iam_policy.ecr_pull_through_first_pull.arn
       }
+
+      # CNI 권한은 aws-node 전용 Pod Identity 역할(vpc-cni.tf)에만 — 노드 위 다른 파드가 ENI 권한을 빌리지 못하게(#97 3단계).
+      # 2단계 확인(2026-11-30): aws-node 재시작 뒤 EC2 호출 주체가 aws-lab-dev-vpc-cni, 노드 역할의 EC2 호출 없음.
+      # ⚠️ 이 값이 false 인데 aws-node 가 Pod Identity 를 못 받으면 노드가 네트워크를 못 꾸린다(모듈 변수 경고) —
+      #    되돌릴 때는 이 줄을 지우는 PR(기본값 true).
+      iam_role_attach_cni_policy = false
     }
   }
 }

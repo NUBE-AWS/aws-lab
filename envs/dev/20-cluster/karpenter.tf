@@ -65,6 +65,8 @@ module "karpenter" {
   # 노드 역할 — EC2NodeClass 의 spec.role 에 이 이름을 적는다.
   node_iam_role_name            = "KarpenterNodeRole-${var.cluster_name}"
   node_iam_role_use_name_prefix = false
+  # CNI 권한은 aws-node 전용 역할(vpc-cni.tf)에만(#97 3단계). Karpenter 노드의 aws-node 도 같은 Pod Identity 연결로 받는다.
+  node_iam_role_attach_cni_policy = false
   node_iam_role_additional_policies = {
     ecr_pull_through_first_pull = aws_iam_policy.ecr_pull_through_first_pull.arn
   }
