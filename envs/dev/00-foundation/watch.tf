@@ -4,7 +4,7 @@
 #
 # 규칙을 두는 리전이 이벤트마다 다르다.
 # | 리전                         | 규칙                                              | 이유 |
-# | us-east-1                    | api_rules(루트 API · IAM 자격 증명 · CI 역할 · OIDC) | IAM 같은 전역 서비스의 API 이벤트는 us-east-1 에만 온다 |
+# | us-east-1                    | api_rules(루트 API · IAM 자격 증명 · CI 역할 · OIDC · 관리자 그룹) | IAM 같은 전역 서비스의 API 이벤트는 us-east-1 에만 온다 |
 # | us-east-1 · us-east-2 · us-west-2 · eu-north-1 · ap-southeast-2 | login_rules(모듈) | 콘솔 로그인은 주체 · 경로에 따라 이 중 한 곳에 기록된다 |
 # | 서울                         | received(위 두 묶음의 패턴) · seoul_rules · GuardDuty | 넘어온 이벤트 + 서울 자체 이벤트, 알림 주제는 서울에만 |
 #
@@ -59,6 +59,18 @@ locals {
         ]
       }
     }
+    # 그룹 멤버 = EKS 클러스터 관리자, 그룹 정책 = MFA 없는 호출 거부(cluster-admins.tf, 설계 4.1 · 5.5).
+    # 사용자 넣기 · 정책 변경 · 삭제만. 빼기(RemoveUserFromGroup)는 권한을 줄이는 쪽이고 MFA 거부에 막혔을 때
+    # 스스로 푸는 절차라 알리지 않는다(설계 5.5). AttachGroupPolicy(관리형 정책 붙이기) · DeleteGroup(그룹째 삭제 →
+    # MFA 거부도 사라짐)은 설계 문구에는 없지만 같은 결과를 내는 길이라 함께 본다.
+    admin-group-change = {
+      source        = ["aws.iam"]
+      "detail-type" = ["AWS API Call via CloudTrail"]
+      detail = {
+        eventName         = ["AddUserToGroup", "PutGroupPolicy", "DeleteGroupPolicy", "AttachGroupPolicy", "DeleteGroup"]
+        requestParameters = { groupName = ["aws-lab-admins"] }
+      }
+    }
   }
 
   login_rules = {
@@ -86,7 +98,14 @@ locals {
       source        = ["aws.s3"]
       "detail-type" = ["AWS API Call via CloudTrail"]
       detail = {
-        eventName         = ["PutBucketPolicy", "DeleteBucketPolicy"]
+        # 정책 + 수명 주기 · 버전 관리(설계 5.5): 보관 일수(365일)를 줄이면 추적을 건드리지 않고도 지난 기록이 지워진다.
+        eventName = [
+          "PutBucketPolicy",
+          "DeleteBucketPolicy",
+          "PutBucketLifecycle",
+          "DeleteBucketLifecycle",
+          "PutBucketVersioning",
+        ]
         requestParameters = { bucketName = [local.cloudtrail_bucket] }
       }
     }

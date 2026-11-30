@@ -128,7 +128,8 @@ CI 역할에는 명시적 거부가 붙어 있습니다(`00-foundation/ci-deny.t
 | `console-login-no-mfa` | MFA 없는 콘솔 로그인 |
 | `iam-credential-create` | IAM 사용자 · 접근 키 · 로그인 프로필 생성 |
 | `ci-role-change` · `oidc-provider-change` | `GitHubActions*` 역할 · OIDC 공급자 변경 |
-| `cloudtrail-stop-delete` · `log-bucket-policy` | CloudTrail 중지 · 삭제 · 설정 변경, 로그 버킷 정책 변경 |
+| `admin-group-change` | `aws-lab-admins`에 사용자 넣기, 그룹 정책 변경 · 삭제 · 관리형 정책 붙이기, 그룹 삭제(빼기는 알리지 않음) |
+| `cloudtrail-stop-delete` · `log-bucket-policy` | CloudTrail 중지 · 삭제 · 설정 변경, 로그 버킷 정책 · 수명 주기 · 버전 관리 변경 |
 | `guardduty-disable` · `kms-key-disable` | GuardDuty 탐지기 변경 · 삭제, KMS 키 비활성화 · 삭제 예약 |
 | `guardduty-finding` | GuardDuty 결과(Medium 이상) |
 
