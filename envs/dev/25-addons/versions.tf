@@ -34,7 +34,8 @@ data "aws_eks_cluster" "this" {
 }
 
 # 토큰은 exec(aws eks get-token)로 받는다 — data "aws_eks_cluster_auth" 로 읽으면 토큰이 상태 파일에 남는다(가이드 13.4).
-# 접속하는 주체는 apply 하는 사람의 IAM 신원(액세스 항목). CI 역할에는 액세스 항목이 없어 이 스택은 사람이 적용한다(설계 7.4).
+# 접속하는 주체는 apply 하는 쪽의 IAM 신원(액세스 항목)이 권한을 정한다. 지금은 사람(aws-lab-admins)이 적용한다(설계 7.4).
+# #93 이후(개발 환경 한정): CI 적용 역할도 같은 exec 로 접속한다 — 실행 중에만 러너 IP /32 와 임시 액세스 항목이 생긴다.
 provider "helm" {
   kubernetes = {
     host                   = data.aws_eks_cluster.this.endpoint
