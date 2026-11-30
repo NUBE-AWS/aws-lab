@@ -1,12 +1,13 @@
-# aws-lab — 개인 AWS 학습 트랙 (관리형 위주)
+# aws-lab — EKS 프로젝트 (AWS 관리형 위주)
 
-팀 온프레미스 클러스터(nube-gitops)와 팀 복구 사이트(k8s-dr)와는 **별개**인 개인 학습용 저장소입니다.
-목표는 VPC 설계 · IAM 최소 권한 · 관리형 서비스 선택 · 비용 관리를 직접 구축하며 익히는 것입니다.
+팀 온프레미스 설계를 AWS EKS로 재설계해 구축하는 프로젝트 저장소입니다. 설계는 팀 사이트의 「k8s AWS 재설계」 장을 따릅니다.
+VPC · EKS · RDS · GitOps(Argo CD) 기반 위에 업무 앱을 차수별로 올립니다(1차 NetBox부터).
+팀 온프레미스 클러스터(nube-gitops)와 팀 복구 사이트(k8s-dr)와는 **별개**이며, 자원과 계정을 섞지 않습니다.
 
 ## 원칙
 
-- 개인 계정만 씁니다. 실행 전에 `aws sts get-caller-identity`로 계정을 확인합니다.
-- 프로필은 코드에 적지 않습니다. 셸에서 `$env:AWS_PROFILE = "<개인 프로필>"`로 고릅니다.
+- 이 프로젝트 전용 AWS 계정 하나만 씁니다. 실행 전에 `aws sts get-caller-identity`로 계정을 확인합니다.
+- 프로필은 코드에 적지 않습니다. 셸에서 `$env:AWS_PROFILE = "<프로필>"`로 고릅니다.
 - 켜 두면 요금이 나가는 자원(EKS 컨트롤 플레인, NAT 게이트웨이, ALB, RDS)은 **쓸 때만 만들고 끝나면 `terraform destroy`** 합니다.
 - 비밀 값(키 · 비밀번호)은 Git에 두지 않습니다. 필요하면 Secrets Manager를 씁니다.
 
