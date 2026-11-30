@@ -62,3 +62,8 @@ output "cognito_domain" {
   description = "Cognito 사용자 풀 도메인 접두어 — 25-addons 가 읽는다(#44)"
   value       = aws_cognito_user_pool_domain.apps.domain
 }
+
+output "app_secret_names" {
+  description = "업무 앱 빈 비밀 이름(app-secrets.tf, #80) — ExternalSecret 의 key · db-account Job 의 대상. 값은 Terraform 밖"
+  value       = { for k, s in aws_secretsmanager_secret.app : k => s.name }
+}

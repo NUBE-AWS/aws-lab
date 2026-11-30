@@ -114,6 +114,30 @@ CI 역할에는 명시적 거부가 붙어 있습니다(`00-foundation/ci-deny.t
 2. 프로토콜 `이메일`, 엔드포인트에 팀 그룹 메일 → 생성
 3. 받은 메일의 **Confirm subscription** 링크를 누름(누르기 전에는 「확인 대기 중」이라 메일이 오지 않음)
 
+## 앱 비밀 값 넣기 (#80)
+
+`00-foundation/app-secrets.tf`는 업무 앱의 비밀을 **값 없이** 만듭니다(이름만). 값은 Terraform 밖에서 넣습니다 — Terraform으로 넣으면 상태 파일에 평문으로 남습니다.
+
+| 비밀 | 값을 넣는 주체 |
+|---|---|
+| `aws-lab/netbox/netbox/secret-key` | 사람이 **한 번**(아래 절차). 클러스터를 다시 세워도 값은 그대로 |
+| `aws-lab/netbox/netbox/db` | `platform-jobs/db-account` Job(gitops 단계) — 사람이 넣지 않음 |
+
+`secret-key` 넣기 — 무작위 값을 임시 파일로만 다뤄 화면 · 명령 기록에 남기지 않습니다:
+
+```powershell
+$f = New-TemporaryFile
+$b = New-Object byte[] 48
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+[Convert]::ToBase64String($b) | Set-Content -NoNewline -Encoding ascii $f   # 64자(NetBox 요구 50자 이상)
+aws secretsmanager put-secret-value --secret-id aws-lab/netbox/netbox/secret-key --secret-string "file://$f" --query VersionId --output text
+Remove-Item $f
+```
+
+- `--query VersionId`: 출력에 ARN(계정 ID 포함)이 나오지 않게 합니다.
+- **다시 넣지 않습니다.** 값이 바뀌면 NetBox 세션 · 서명이 모두 무효가 됩니다. 들어갔는지는 값을 읽지 않고 확인합니다:
+  `aws secretsmanager describe-secret --secret-id aws-lab/netbox/netbox/secret-key --query "length(VersionIdsToStages)"` → `1`
+
 ## 야간 점검 이슈가 오면
 
 매일 23시(KST) `nightly-check` 워크플로가 서울 리전에 과금 자원(EKS · NAT · 실행 중 EC2 · RDS · 로드 밸런서 · 연결 안 된 EBS · 탄력적 IP)이 남았는지 보고, 남아 있으면 `[야간 점검]` 이슈를 만들거나 열린 이슈에 댓글을 답니다(#28). 자동으로 지우지는 않습니다.
