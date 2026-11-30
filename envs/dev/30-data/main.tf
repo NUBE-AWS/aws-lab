@@ -61,11 +61,13 @@ resource "aws_db_parameter_group" "tls" {
   description = "rds.force_ssl = 1 (design 6.1: enforce TLS)"
 
   # PostgreSQL 15 이상은 기본값도 1 이지만, 기본값에 기대지 않고 설계의 「TLS 강제」를 코드에 남긴다.
-  # 적용 방식: postgres17 의 ApplyType 은 dynamic(재부팅 없이 적용, 2026-11-27 서울 조회) → immediate.
+  # 적용 방식: pending-reboot 로 적는다(#83). 값이 엔진 기본값(1)과 같아 AWS 는 이 파라미터를 Source = system,
+  # ApplyMethod = pending-reboot 로 돌려준다 → immediate 로 두면 plan 마다 change 1 이 생긴다.
+  # 값이 바뀌지 않으므로 재부팅이 필요 없고, TLS 강제는 그대로다(ApplyType dynamic, 2026-11-30 조회).
   parameter {
     name         = "rds.force_ssl"
     value        = "1"
-    apply_method = "immediate"
+    apply_method = "pending-reboot"
   }
 }
 
