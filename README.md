@@ -21,8 +21,9 @@
 | `envs/dev/10-network/` | `dev/network/terraform.tfstate` | VPC · 서브넷 · NAT · 엔드포인트 | 작업 뒤 삭제 |
 | `envs/dev/20-cluster/` | `dev/cluster/terraform.tfstate` | EKS · 노드 그룹 · 애드온 · 액세스 항목 · Pod Identity 역할 | 작업 뒤 삭제 |
 | `envs/dev/30-data/` | `dev/data/terraform.tfstate` | RDS · DB 보안 그룹 | 작업 뒤 삭제 |
+| `envs/dev/25-addons/` | `dev/addons/terraform.tfstate` | Argo CD · 프로젝트 3개 · 루트 Application(지금은 사람이 로컬에서 적용, #93 이후 UP · DOWN 이 함께, #91) | 작업 뒤 삭제(맨 처음) |
 
-- 적용은 번호순(00 → 10 → 20 → 30), 삭제는 역순입니다. 스택 사이의 값은 `terraform_remote_state`로 읽습니다.
+- 적용은 00 → 10 → 20 → 30 → 25(25-addons는 클러스터 안이라 맨 마지막), 삭제는 역순입니다(25가 맨 처음). 스택 사이의 값은 `terraform_remote_state`로 읽습니다.
 - 공통 백엔드 값은 `envs/dev/backend.hcl` 하나에 두고(Git 제외 — 버킷 이름에 계정 ID가 들어감), 상태 위치(key)는 스택마다 `versions.tf`에 고정합니다.
 - 이 계정에서는 AWS Organizations · IAM Identity Center(조직 인스턴스) · Control Tower를 켜지 않습니다. 켜는 순간 무료 플랜 크레딧이 끝납니다.
 
@@ -61,6 +62,8 @@ terraform apply
 | 언제 | 동작 | 비고 |
 |---|---|---|
 | 아침 켜기 | Actions → `terraform-apply` → Run workflow(main), 입력 `UP` | 00~30 plan → apply. plan에 destroy(교체 포함)가 있으면 그 스택에서 멈춤 |
+| 켠 뒤 | 사람이 로컬에서 `25-addons` apply(#91). **#93 이후에는 `UP`이 함께 함** | Argo CD · 루트 Application. 절차는 `envs/dev/25-addons/README.md` |
+| 끄기 전 | 사람이 설계 8.3 1항 → 로컬에서 `25-addons` destroy. **#93 이후에는 `DOWN`이 함께 함** | 하지 않으면 `DOWN`이 멈춤(#77). 같은 README |
 | 작업 뒤 끄기 | Actions → `emergency-down` → Run workflow(main), 입력 `DOWN` | 30 → 20 → 10 삭제. 그 전에 PVC 삭제(20-cluster README) |
 
 - **PR 병합(push)으로는 지워진 스택을 만들지 않습니다.** 병합 때는 00-foundation과, 바뀐 스택 중 **켜져 있는 것만** 맞춥니다. 지워진 스택은 「⏭️ 지워진 상태 — 건너뜀」으로 남고 다음 아침 켜기 때 반영됩니다.
