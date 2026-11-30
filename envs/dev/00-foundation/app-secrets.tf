@@ -1,0 +1,38 @@
+# 업무 앱의 빈 비밀(설계 4.4 · 10장 카드 「앱별 빈 비밀」, #80). 1차 NetBox 의 2개.
+#
+# - Terraform 은 이름 · 설명(자리)만 만들고 값(버전)은 만들지 않는다. ecr.tf 의 ghcr 비밀과 같은 형식.
+#   값을 Terraform 으로 넣으면 상태 파일에 평문으로 남고, 값을 읽는 자원을 두면 PR plan 이 GetSecretValue 거부(#40)로 실패한다.
+# - 이름 형식 aws-lab/<네임스페이스>/<앱>/<용도>(온프레미스 Vault secret/<ns>/<앱> 대응).
+#   External Secrets 는 aws-lab/* 를 읽고, db-account Job 은 aws-lab/*/*/db 에만 값을 넣는다(20-cluster pod-identity.tf, #81).
+# - 00-foundation(상시)에 두는 이유: 지운 비밀은 삭제 대기(기본 30일) 동안 같은 이름으로 다시 만들 수 없어
+#   매일 지우는 스택에 두면 다음 날 생성이 실패한다. 값도 매일 유지되어야 한다(secret-key 가 바뀌면 세션이 끊기고,
+#   db 는 스냅샷에서 복원한 DB 의 비밀번호와 맞아야 한다).
+# - 삭제 대기(recovery_window_in_days)는 기본 30일(#80 결정) — 실수로 지운 비밀을 되살릴 여유.
+# - 값 넣기: secret-key 는 사람이 한 번(README 「앱 비밀 값 넣기」), db 는 db-account Job(gitops 단계).
+# - 비용: 비밀 하나 월 0.40달러 → 2개 월 0.80달러(만드는 순간부터).
+#
+# 암호화는 AWS 관리형 키(aws/secretsmanager) — kms_key_id 를 적지 않는다(#80 결정, 2026-11-30).
+# - 고객 관리 키(CMK)는 키 요금(월 1달러)과 External Secrets · db-account 역할의 KMS 권한이 더 필요하고,
+#   접근 제어는 IAM(aws-lab/* · db-?????? 범위)과 ClusterSecretStore 조건 · Kyverno(설계 4.4)가 맡아 얻는 것이 작다.
+# - CMK 가 필요해지면 kms_key_id 를 더하고 #81 두 역할에 kms:Decrypt(db-account 는 GenerateDataKey 도)를 함께 더한다.
+
+locals {
+  app_secrets = {
+    netbox-db = {
+      name        = "aws-lab/netbox/netbox/db"
+      description = "NetBox DB account password. Value is set by the platform-jobs/db-account Job, not Terraform."
+    }
+    netbox-secret-key = {
+      name        = "aws-lab/netbox/netbox/secret-key"
+      description = "NetBox (Django) SECRET_KEY. Value is set once by a person, not Terraform."
+    }
+  }
+}
+
+#trivy:ignore:AWS-0098
+resource "aws_secretsmanager_secret" "app" {
+  for_each = local.app_secrets
+
+  name        = each.value.name
+  description = each.value.description
+}
