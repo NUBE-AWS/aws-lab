@@ -1,5 +1,5 @@
 # 20-cluster — 작업 뒤 삭제: EKS · 시스템 노드 그룹 · 애드온 · Karpenter(AWS 쪽) (설계 3.2 · 3.3, #35)
-# Karpenter(AWS 쪽)는 karpenter.tf, 사람의 액세스 항목은 access.tf, EBS CSI Pod Identity 역할은 ebs-csi.tf(설계 7.5, #50),
+# Karpenter(AWS 쪽)는 karpenter.tf, 사람의 액세스 항목은 access.tf, EBS CSI Pod Identity 역할은 ebs-csi.tf(설계 7.5, #50), VPC CNI 역할은 vpc-cni.tf(#97),
 # 나머지 워크로드 Pod Identity 역할(LBC · external-dns · External Secrets · db-account)은 pod-identity.tf(#81).
 
 data "aws_caller_identity" "current" {}
@@ -120,6 +120,11 @@ module "eks" {
       configuration_values = jsonencode({
         enableNetworkPolicy = "true" # 없으면 NetworkPolicy 가 아무것도 막지 않는다(설계 5.1)
       })
+      # 전용 Pod Identity 역할(vpc-cni.tf, #97). 노드 역할의 CNI 정책은 (2) 확인 뒤 별도 PR 에서 뗀다.
+      pod_identity_association = [{
+        role_arn        = aws_iam_role.vpc_cni.arn
+        service_account = local.vpc_cni_service_account
+      }]
     }
     eks-pod-identity-agent = {
       addon_version  = var.addon_versions["eks-pod-identity-agent"]
