@@ -28,6 +28,8 @@ locals {
   seoul_bus_arn = "arn:aws:events:${var.region}:${local.account_id}:event-bus/default"
 
   api_rules = {
+    # 알려진 범위: us-east-1(전역 서비스)과 서울(수신 규칙)의 루트 API 호출만 본다. 루트로 다른 리전 API 를 부르면
+    # 이 규칙은 알리지 않는다. 루트는 쓰지 않는 계정이고 루트 콘솔 로그인은 6개 리전에서 잡으므로 받아들인다.
     root-activity = {
       "detail-type" = ["AWS API Call via CloudTrail"]
       detail        = { userIdentity = { type = ["Root"] } }
@@ -61,13 +63,13 @@ locals {
     }
     # 그룹 멤버 = EKS 클러스터 관리자, 그룹 정책 = MFA 없는 호출 거부(cluster-admins.tf, 설계 4.1 · 5.5).
     # 사용자 넣기 · 정책 변경 · 삭제만. 빼기(RemoveUserFromGroup)는 권한을 줄이는 쪽이고 MFA 거부에 막혔을 때
-    # 스스로 푸는 절차라 알리지 않는다(설계 5.5). AttachGroupPolicy(관리형 정책 붙이기) · DeleteGroup(그룹째 삭제 →
+    # 스스로 푸는 절차라 알리지 않는다(설계 5.5). AttachGroupPolicy · DetachGroupPolicy(관리형 정책 붙이기 · 떼기) · DeleteGroup(그룹째 삭제 →
     # MFA 거부도 사라짐)은 설계 문구에는 없지만 같은 결과를 내는 길이라 함께 본다.
     admin-group-change = {
       source        = ["aws.iam"]
       "detail-type" = ["AWS API Call via CloudTrail"]
       detail = {
-        eventName         = ["AddUserToGroup", "PutGroupPolicy", "DeleteGroupPolicy", "AttachGroupPolicy", "DeleteGroup"]
+        eventName         = ["AddUserToGroup", "PutGroupPolicy", "DeleteGroupPolicy", "AttachGroupPolicy", "DetachGroupPolicy", "DeleteGroup"]
         requestParameters = { groupName = ["aws-lab-admins"] }
       }
     }
