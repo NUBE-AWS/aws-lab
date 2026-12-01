@@ -1,0 +1,38 @@
+# GLPI 네트워크 정책(#148, 설계 5.1 · 5.6) — 기본 거부(base) 위에서 두 흐름만 연다.
+# - ALB → GLPI 80: 공개 서브넷 대역에서(IP 대상).
+# - GLPI → RDS MariaDB 3306: DB 서브넷 대역.
+# - 그 밖의 바깥 연결(마켓플레이스 · 새 버전 확인 · 텔레메트리)은 열지 않는다 — 마켓플레이스는 GLPI_MARKETPLACE_ENABLE=0 으로 끄고,
+#   나머지는 기본 꺼짐이거나 버튼을 누를 때만 나간다(#148 조사). DNS 는 관리자 계층이 연다. kubelet 프로브는 항상 허용.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: glpi-from-alb
+  namespace: glpi
+spec:
+  podSelector:
+    matchLabels: {app: glpi}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        {{- range .Values.publicSubnetCidrs }}
+        - ipBlock: {cidr: {{ . | quote }}}
+        {{- end }}
+      ports:
+        - {protocol: TCP, port: 80}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: glpi-egress
+  namespace: glpi
+spec:
+  podSelector:
+    matchLabels: {app: glpi}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        {{- range .Values.dbSubnetCidrs }}
+        - ipBlock: {cidr: {{ . | quote }}}
+        {{- end }}
+      ports:
+        - {protocol: TCP, port: 3306}

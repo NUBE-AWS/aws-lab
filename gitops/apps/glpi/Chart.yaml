@@ -1,0 +1,6 @@
+apiVersion: v2
+name: glpi
+description: GLPI (2nd business app) — web + cron in one pod, MariaDB over TLS, default accounts locked down on every fresh install (#148)
+type: application
+version: 0.1.0
+appVersion: "12.0.2"

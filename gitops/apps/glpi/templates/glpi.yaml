@@ -1,0 +1,133 @@
+# GLPI 웹 + cron(#148, 설계 6.2). 이미지 · 동작은 glpi-project/docker-images(main) · GLPI 12.0.2 소스에서 확인했다(#148 댓글).
+# - 한 컨테이너에서 supervisord 가 Apache(80)와 cron(60초마다 front/cron.php)을 함께 돌린다 → Deployment 하나.
+#   나누면 두 파드가 RWO 볼륨 /var/glpi 를 같이 써야 한다.
+# - 시작 순서: 공식 entrypoint(디렉터리 → 로그 → DB 대기 → config_db.php 가 없으면 설치, 있으면 업데이트) → args 의 start.sh
+#   (기본 계정 정리 · 확인) → supervisord. 정리에 실패하면 Apache 가 뜨지 않는다.
+# - /var/glpi(config · files · logs)는 PVC: 파드만 재시작될 때 config_db.php 가 남아야 한다 — 없으면 표가 있는 DB 에
+#   다시 설치하려다 실패한다. 매일 DOWN 에서 PVC 와 DB 가 함께 지워진다. 30-data 만 따로 다시 만들면 이 PVC 도 지워야 한다.
+# - DB: GLPI_DB_SSL + RDS CA — GLPI 의 ssl_set(CA) 방식이 서버 인증서 · 호스트 이름까지 확인하는 것을 임시 파드로 확인(#148).
+#   DB 비밀번호는 이미지가 환경 변수로만 받는다(파일 방식 없음) — NetBox(파일)와 다르다. 같은 컨테이너 안에서만 보인다.
+# - 하드닝(2026-12-01 임시 파드로 확인): UID 33(www-data, 이미지 사용자), 권한 모두 제거 + NET_BIND_SERVICE 하나 —
+#   이미지가 Apache 에 파일 권한(setcap)으로 80 bind 를 주므로 이것이 없으면 Apache 실행 자체가 거부된다. PSA restricted 도 허용.
+#   읽기 전용 루트 + 쓰기용 emptyDir(/tmp · Apache run · lock).
+# - 상태 확인: Apache 는 설치 · 정리가 끝나야 뜨므로 startupProbe(TCP 80)로 최대 10분 기다린다. readinessProbe · ALB 상태 검사는
+#   정적 파일 /pics/favicon.ico — GLPI 페이지는 HTTPS 가 아닌 요청을 400 으로 거부한다(아래 readinessProbe 주석).
+# - 배치: 시스템 노드 taint 를 견디지 않으므로 Karpenter 앱 노드 → 이 앱이 뜨는 동안 EC2 요금.
+{{- $ecr := required "ecrRegistry 가 비어 있습니다(루트 값)" .Values.ecrRegistry }}
+{{- $img := printf "%s/%s" $ecr .Values.glpiImage }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: glpi
+  namespace: glpi
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: glpi
+  namespace: glpi
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate   # RWO 볼륨 — 새 파드가 다른 노드에 뜨면 붙지 못한다
+  selector:
+    matchLabels: {app: glpi}
+  template:
+    metadata:
+      labels: {app: glpi}
+      annotations:
+        # 설정 파일이 바뀌면 파드를 다시 만든다(subPath 마운트는 자동 갱신되지 않음).
+        checksum/config: {{ include (print $.Template.BasePath "/configmaps.yaml") . | sha256sum }}
+    spec:
+      serviceAccountName: glpi
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 33
+        runAsGroup: 33
+        fsGroup: 33
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: glpi
+          image: {{ $img | quote }}
+          # ENTRYPOINT(/opt/glpi/entrypoint.sh)는 그대로 두고, 마지막 exec 대상만 바꾼다.
+          args: ["/bin/bash", "/opt/aws-lab/start.sh"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL], add: [NET_BIND_SERVICE]}
+          ports:
+            - {name: http, containerPort: 80}
+          env:
+            - {name: GLPI_DB_HOST, value: {{ required "mariadbAddress 가 비어 있습니다(루트 값)" .Values.mariadbAddress | quote }}}
+            - {name: GLPI_DB_PORT, value: "3306"}
+            - {name: GLPI_DB_NAME, value: glpi}
+            - {name: GLPI_DB_USER, value: glpi}
+            - name: GLPI_DB_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: glpi-secrets, key: db_password}
+            - {name: GLPI_DB_SSL, value: "true"}
+            - {name: GLPI_DB_SSL_CA, value: /etc/rds-ca/rds-ca-ap-northeast-2.pem}
+            - {name: GLPI_URL_BASE, value: "https://{{ .Values.host }}"}
+            - {name: GLPI_MARKETPLACE_ENABLE, value: "0"}   # 마켓플레이스 화면이 열 때마다 바깥으로 나가지 않게(#148 조사)
+          volumeMounts:
+            - {name: data, mountPath: /var/glpi}
+            - {name: tmp, mountPath: /tmp}
+            - {name: apache-run, mountPath: /var/run/apache2}
+            - {name: apache-lock, mountPath: /var/lock/apache2}
+            - {name: rds-ca, mountPath: /etc/rds-ca, readOnly: true}
+            - {name: admin, mountPath: /run/secrets/glpi, readOnly: true}
+            - {name: config, mountPath: /opt/aws-lab/start.sh, subPath: start.sh, readOnly: true}
+            - {name: config, mountPath: /etc/supervisor/supervisord.conf, subPath: supervisord.conf, readOnly: true}
+            - {name: config, mountPath: /usr/local/etc/php/conf.d/zzz-aws-lab.ini, subPath: zzz-aws-lab.ini, readOnly: true}
+            - {name: config, mountPath: /var/www/glpi/config/local_define.php, subPath: local_define.php, readOnly: true}
+          startupProbe:
+            tcpSocket: {port: http}
+            periodSeconds: 10
+            failureThreshold: 60
+          # 정적 파일(Apache 가 PHP 없이 바로 줌). GLPI 페이지(/status.php · /)는 세션 쿠키 Secure 설정 때문에 HTTPS 가 아닌
+          # 요청을 모두 400 으로 거부한다 — kubelet 프로브 · ALB 상태 검사는 HTTP 라 400(2026-12-01 첫 배포에서 확인).
+          readinessProbe:
+            httpGet: {path: /pics/favicon.ico, port: http}
+            periodSeconds: 15
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {memory: 1Gi}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: glpi-data
+        - {name: tmp, emptyDir: {}}
+        - {name: apache-run, emptyDir: {}}
+        - {name: apache-lock, emptyDir: {}}
+        - name: rds-ca
+          configMap: {name: rds-ca}
+        - name: admin
+          secret:
+            secretName: glpi-secrets
+            items:
+              - {key: admin_password, path: admin_password}
+        - name: config
+          configMap: {name: glpi-config}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: glpi
+  namespace: glpi
+spec:
+  selector: {app: glpi}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: glpi-data
+  namespace: glpi
+spec:
+  storageClassName: gp3
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 2Gi}
