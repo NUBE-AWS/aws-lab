@@ -2,7 +2,10 @@
 # - 차트 3.7.0(앱 v3.7.0). 차트 crds/ 에 Gateway 용 CRD(LoadBalancerConfiguration · ListenerRuleConfiguration 등)가 있다.
 # - serviceAccount.name 은 Pod Identity 연결(kube-system/aws-load-balancer-controller, 20-cluster)과 같아야 한다.
 # - region · vpcId: 노드의 메타데이터 홉 한도가 1 이라 파드가 메타데이터로 찾지 못한다 → 직접 적는다.
-# - 이미지: public.ecr.aws/eks/aws-load-balancer-controller → ecr-public pull-through 캐시. 태그는 차트 기본(v3.7.0).
+# - 이미지: public.ecr.aws/eks/aws-load-balancer-controller → ecr-public pull-through 캐시.
+#   digest 고정(#128 A1): 차트에 digest 키가 없고 템플릿이 「repository:tag」로 잇는다 → tag 에 「v3.7.0@sha256:…」.
+#   digest 는 다중 아키텍처 인덱스(플랫폼별 이미지까지 함께 고정). 업스트림 · ECR 캐시 값이 같음을 확인(2026-12-01).
+#   판을 올릴 때: 차트 판(targetRevision) · 태그 · digest 를 함께 바꾼다 — digest 만 남기면 옛 이미지가 계속 뜬다.
 # - enableServiceMutatorWebhook: false — 차트 기본은 켜짐이고 failurePolicy Fail 이라, 컨트롤러가 멈추면 클러스터 전체의
 #   Service 생성이 거부될 수 있다. 이 설계는 Service type LoadBalancer 를 쓰지 않고 Gateway 만 쓴다(설계 3.4).
 # - 웹훅 포트 9443 은 노드 보안 그룹에 열려 있다(2026-12-01 조회).
@@ -32,6 +35,7 @@ spec:
           name: aws-load-balancer-controller
         image:
           repository: {{ required "ecrRegistry 가 비어 있습니다(25-addons 값)" .Values.ecrRegistry }}/ecr-public/eks/aws-load-balancer-controller
+          tag: v3.7.0@sha256:abb2f486bfc041d1dba6c8171f04d00f17b1050184d24eade8bb4472aa69897b
         tolerations:
           - key: CriticalAddonsOnly
             operator: Exists
