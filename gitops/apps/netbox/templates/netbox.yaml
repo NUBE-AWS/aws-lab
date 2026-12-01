@@ -45,9 +45,13 @@ spec:
       # Service 환경 변수 자동 주입을 끈다 — Service 이름 redis 때문에 REDIS_PORT=tcp://<IP>:6379 가 들어가
       # NetBox 가 REDIS_PORT 를 숫자로 읽다 실패한다(2026-12-01 첫 배포 CrashLoopBackOff, #101).
       enableServiceLinks: false
+      securityContext:
+        {{- include "netbox.podSecurityContext" . | nindent 8 }}
       containers:
         - name: netbox
           image: {{ $img | quote }}
+          securityContext:
+            {{- include "netbox.containerSecurityContext" . | nindent 12 }}
           ports:
             - {name: http, containerPort: 8080}
           env:
@@ -56,6 +60,7 @@ spec:
             - {name: secrets, mountPath: /run/secrets, readOnly: true}
             - {name: rds-ca, mountPath: /etc/rds-ca, readOnly: true}
             - {name: media, mountPath: /opt/netbox/netbox/media}
+            - {name: tmp, mountPath: /tmp}
           startupProbe:
             httpGet: {path: /login/, port: http}
             periodSeconds: 10
@@ -80,6 +85,8 @@ spec:
         - name: media
           persistentVolumeClaim:
             claimName: netbox-media
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -96,15 +103,20 @@ spec:
     spec:
       serviceAccountName: netbox-worker
       enableServiceLinks: false   # 위 netbox 와 같은 이유(REDIS_PORT 충돌)
+      securityContext:
+        {{- include "netbox.podSecurityContext" . | nindent 8 }}
       containers:
         - name: worker
           image: {{ $img | quote }}
+          securityContext:
+            {{- include "netbox.containerSecurityContext" . | nindent 12 }}
           command: [/opt/netbox/venv/bin/python, /opt/netbox/netbox/manage.py, rqworker]
           env:
             {{- include "netbox.env" . | nindent 12 }}
           volumeMounts:
             - {name: secrets, mountPath: /run/secrets, readOnly: true}
             - {name: rds-ca, mountPath: /etc/rds-ca, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
           readinessProbe:
             exec:
               command: [sh, -c, "ps -aux | grep -v grep | grep -q rqworker"]
@@ -119,6 +131,8 @@ spec:
         - name: rds-ca
           configMap:
             name: rds-ca
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service

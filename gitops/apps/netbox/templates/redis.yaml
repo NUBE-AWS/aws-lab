@@ -2,6 +2,9 @@
 # - 감수하는 위험: 비밀번호 · 저장 볼륨이 없다. 접근은 네트워크 정책이 netbox · netbox-worker 로만 한정한다(설계 4.4).
 #   재시작하면 작업 큐가 비어 처리 중이던 작업이 사라진다.
 # - 배포 표준: 전용 ServiceAccount · requests · 메모리 limit · readinessProbe(redis-cli ping).
+# - 보안 설정(#137 하드닝): 이미지의 redis 사용자(UID 999, GID 1000)로 실행, 루트 파일 시스템 읽기 전용, 권한 제거.
+#   Redis 는 /data 에 RDB 를 저장하므로 /data 만 emptyDir 로 쓰게 한다. 2026-12-01 같은 설정의 임시 파드로 확인:
+#   uid 999 로 기동, PING → PONG, BGSAVE → /data/dump.rdb.
 {{- range $name := list "redis" "redis-cache" }}
 ---
 apiVersion: v1
@@ -25,8 +28,18 @@ spec:
       labels: {app: {{ $name }}}
     spec:
       serviceAccountName: {{ $name }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
       containers:
         - name: redis
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
           image: {{ printf "%s/%s" (required "ecrRegistry 가 비어 있습니다(루트 값)" $.Values.ecrRegistry) $.Values.redisImage | quote }}
           ports:
             - {name: redis, containerPort: 6379}
@@ -37,6 +50,11 @@ spec:
           resources:
             requests: {cpu: 50m, memory: 64Mi}
             limits: {memory: 256Mi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: data
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
