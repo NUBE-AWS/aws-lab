@@ -10,6 +10,7 @@ misconfigurations:
       - "gitops/apps/netbox/templates/redis.yaml"
       - "gitops/platform-jobs/templates/db-account-netbox.yaml"
       - "gitops/platform-jobs/templates/db-account-glpi.yaml"
+      - "gitops/platform-jobs/templates/db-account-n8n.yaml"
       - "gitops/apps/glpi/templates/glpi.yaml"
     statement: "Design 5.3: CPU requests only, no CPU limit (avoid CFS throttling). Memory has requests and limit."
 
