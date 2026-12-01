@@ -302,6 +302,7 @@ data "aws_iam_policy_document" "eventbridge_sns_assume" {
         [for r in aws_cloudwatch_event_rule.seoul : r.arn],
         [aws_cloudwatch_event_rule.guardduty_finding.arn],
         [aws_cloudwatch_event_rule.access_analyzer_finding.arn], # access-analyzer.tf(#87)
+        [aws_cloudwatch_event_rule.ecr_scan_finding.arn],        # ecr-scan.tf(#110)
       )
     }
     condition {
