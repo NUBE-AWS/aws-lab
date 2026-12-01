@@ -17,6 +17,15 @@ locals {
   argocd_image = "${local.ecr_registry}/${var.quay_cache_prefix}/argoproj/argocd"
   redis_image  = "${local.ecr_registry}/${var.ecr_public_cache_prefix}/docker/library/redis"
 
+  # digest 고정(#128 A1 PR 3). argo-cd 차트는 「repository:tag」로 잇고(digest 키 없음) → tag 에 「<판>@sha256:<인덱스 digest>」.
+  # - argocd_image_tag: global.image.tag — 서버 · repo-server · 컨트롤러 · applicationset · notifications · commit-server ·
+  #   redis 초기화 Job 이 모두 이 값을 따른다(차트 argo-cd.defaultTag). 판은 차트 10.20.0 의 앱 판 v3.6.3 과 같아야 한다.
+  # - redis_image_tag: 차트 기본 태그 8.6.4-alpine 그대로 + digest. NetBox Redis(gitops/apps/netbox)와 같은 digest.
+  # - 업스트림(quay.io · public.ecr.aws) · ECR 캐시의 다중 아키텍처 인덱스 digest 일치 확인(2026-12-01).
+  # - 차트 판을 올릴 때: var.argocd_chart_version 과 함께 두 태그 · digest 를 바꾼다 — 남기면 옛 이미지로 뜬다.
+  argocd_image_tag = "v3.6.3@sha256:f2e45010dbd6aeff01b845d212b436b2d8e7f44d90d437274906c2ab21e59e0d"
+  redis_image_tag  = "8.6.4-alpine@sha256:2cc044fc5a07c9b701f8f1255a309ae9ad7856e694ac03513bf3648c01e40763"
+
   # Application 객체의 건강 판정(Argo CD 문서 Resource Health 「Argocd App」). 기본 설정은 판정하지 않아
   # 루트의 sync-wave 가 하위 Application 이 Healthy 가 되기를 기다리지 않는다(가이드 13.7 3단계).
   application_health_lua = join("\n", [
@@ -71,6 +80,7 @@ resource "helm_release" "argocd" {
       # exporter · 확장 설치기)의 이미지는 바꾸지 않는다 — 켜면 그 주소도 함께 바꾼다.
       image = {
         repository = local.argocd_image
+        tag        = local.argocd_image_tag
       }
     }
 
@@ -92,6 +102,7 @@ resource "helm_release" "argocd" {
     redis = {
       image = {
         repository = local.redis_image
+        tag        = local.redis_image_tag
       }
     }
   })]
