@@ -13,6 +13,14 @@
 #   라벨은 릴리스 설치 뒤 붙으므로 처음 뜨는 파드는 검사 전이고, 이후 재시작 · 업그레이드부터 적용된다.
 # - argo-cd 차트 판을 올릴 때: kubectl label ns argocd pod-security.kubernetes.io/enforce=restricted --dry-run=server --overwrite
 #   로 경고가 없는지 먼저 본다(경고가 있으면 그 파드가 다음 재시작에서 거부됨).
+# - 검토한 대안(2026-12-01 결정 — C 안 = 이 방식, #171 리뷰 · 댓글)
+#   - D: argo-cd 차트 extraObjects 에 라벨 붙은 Namespace + create_namespace = false — 새 provider 가 없고 Helm 이
+#     Namespace 를 먼저 만들어 첫 파드부터 검사되는 장점. 하지만 지금 네임스페이스는 Helm 소유가 아니라, 클러스터가
+#     떠 있을 때 25-addons 를 사람이 적용하면 invalid ownership metadata 로 실패한다. UP 중 사람 적용이 실제로 있어
+#     (2026-12-01) 운영 함정을 피하는 쪽을 택했다.
+#   - Kyverno 정책: Kyverno 가 멈추거나 업그레이드 중이면 통제도 멈춤(PSA 는 API 서버 내장이라 무관).
+#   - kubectl label local-exec: 상태 관리가 안 되고 실행 환경에 기댐.
+#   대가는 kubernetes provider 의존성 하나 — 판 고정 · 잠금 파일 체크섬 · HashiCorp 서명으로 관리.
 resource "kubernetes_labels" "argocd_psa" {
   api_version = "v1"
   kind        = "Namespace"
