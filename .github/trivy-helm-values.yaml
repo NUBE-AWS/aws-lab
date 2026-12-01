@@ -5,7 +5,7 @@
 #     여기 가짜 값을 주면 차트가 렌더링되어 Kubernetes 설정 검사(securityContext · 리소스 · 호스트 접근 등)를 받는다.
 #
 # 규칙
-# - 키는 25-addons 가 루트 Application 에 주입하는 12개와 같다(gitops/root/values.yaml). 새 키를 `required` 로 더하면
+# - 키는 25-addons 가 루트 Application 에 주입하는 14개와 같다(gitops/root/values.yaml). 새 키를 `required` 로 더하면
 #   여기에도 가짜 값을 더한다 — 빠뜨리면 CI 가 「Skipping chart」로 실패한다(security-scan.yml ② 판정 단계).
 # - 이미지 · 서브넷 CIDR 처럼 차트에 실제 기본값이 있는 키는 덮지 않는다(실제 배포와 같은 내용을 검사하려고).
 # - 전부 가짜 값이다. 계정 ID 는 AWS 문서의 예시 계정 111122223333, 주소는 문서용 대역(RFC 5737 192.0.2.0/24) ·
@@ -18,6 +18,8 @@ karpenterNodeRoleName: ci-example-node
 certificateArn: arn:aws:acm:ap-northeast-2:111122223333:certificate/00000000-0000-0000-0000-000000000000
 dbMasterSecretArn: arn:aws:secretsmanager:ap-northeast-2:111122223333:secret:ci-example-AbCdEf
 dbAddress: ci-example.db.invalid
+mariadbMasterSecretArn: arn:aws:secretsmanager:ap-northeast-2:111122223333:secret:ci-example-maria-AbCdEf
+mariadbAddress: ci-example-maria.db.invalid
 allowedCidrs:
   - 192.0.2.10/32
 ecrRegistry: 111122223333.dkr.ecr.ap-northeast-2.amazonaws.com
