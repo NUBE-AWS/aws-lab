@@ -1,0 +1,42 @@
+# wave 30 — 하위 Application platform-jobs: DB 계정 Job(가이드 17.7 4단계, 설계 4.4).
+# - 업무 앱(wave 60)보다 앞이라, 앱의 ExternalSecret 이 처음부터 값이 든 비밀을 읽는다.
+# - platform 프로젝트: Job 이 RDS 마스터 비밀을 읽는 곳이라 업무 앱(apps 프로젝트)과 분리한다(설계 4.4).
+# - retry: Sync 훅 Job 이 실패하면(예: RDS 가 아직 준비 전) 동기화를 다시 시도한다. 횟수 · 간격은 이 저장소가 정한 값.
+#   훅이 실패해도 이 Application 의 건강 상태는 남은 자원(ServiceAccount · ConfigMap · NetworkPolicy) 기준이라, 루트가
+#   wave 60 으로 넘어갈 수 있다 — 그때 NetBox 는 DB 비밀이 비어 기동하지 못한다(ExternalSecret 오류로 보임).
+# - 삭제 단계 1: 업무 앱과 함께 지운다. AWS 자원이 없다.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-jobs
+  namespace: argocd
+  labels:
+    aws-lab/down-stage: "1"
+  annotations:
+    argocd.argoproj.io/sync-wave: "30"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: {{ .Values.repoURL }}
+    targetRevision: {{ .Values.targetRevision }}
+    path: gitops/platform-jobs
+    helm:
+      valuesObject:
+        dbAddress: {{ required "dbAddress 가 비어 있습니다(25-addons 값)" .Values.dbAddress | quote }}
+        dbMasterSecretArn: {{ required "dbMasterSecretArn 이 비어 있습니다(25-addons 값)" .Values.dbMasterSecretArn | quote }}
+        ecrRegistry: {{ required "ecrRegistry 가 비어 있습니다(25-addons 값)" .Values.ecrRegistry | quote }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: platform-jobs
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+    retry:
+      limit: 5
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m

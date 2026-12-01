@@ -1,0 +1,64 @@
+# NetBox 네트워크 정책(가이드 17.7 5단계, 설계 5.1 · 5.6 4 · 6 · 7번) — 기본 거부 위에서 세 흐름만 연다.
+# - ALB → NetBox 8080: 공개 서브넷 대역에서. ALB 가 파드 주소를 대상으로 삼는 것(IP 대상)을 전제로 한다(설계 3.7 5단계).
+#   Gateway 가 아직 없어(#98 PR 4b) 지금은 쓰이지 않는다.
+# - NetBox · 작업자 → RDS 5432: DB 서브넷 대역.
+# - NetBox · 작업자 ↔ Redis 6379: 나가는 쪽과 받는 쪽을 함께 둔다(네임스페이스 기본 거부가 양쪽을 막는다).
+# - kubelet 프로브는 노드 → 파드라 항상 허용(쿠버네티스 문서) → 따로 열지 않는다. DNS 는 관리자 계층이 이미 연다.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: netbox-from-alb
+  namespace: netbox
+spec:
+  podSelector:
+    matchLabels: {app: netbox}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        {{- range .Values.publicSubnetCidrs }}
+        - ipBlock: {cidr: {{ . | quote }}}
+        {{- end }}
+      ports:
+        - {protocol: TCP, port: 8080}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: netbox-egress
+  namespace: netbox
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app, operator: In, values: [netbox, netbox-worker]}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        {{- range .Values.dbSubnetCidrs }}
+        - ipBlock: {cidr: {{ . | quote }}}
+        {{- end }}
+      ports:
+        - {protocol: TCP, port: 5432}
+    - to:
+        - podSelector:
+            matchExpressions:
+              - {key: app, operator: In, values: [redis, redis-cache]}
+      ports:
+        - {protocol: TCP, port: 6379}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redis-from-netbox
+  namespace: netbox
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app, operator: In, values: [redis, redis-cache]}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - {key: app, operator: In, values: [netbox, netbox-worker]}
+      ports:
+        - {protocol: TCP, port: 6379}

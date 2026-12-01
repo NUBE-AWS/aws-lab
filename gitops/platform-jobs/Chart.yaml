@@ -1,0 +1,5 @@
+apiVersion: v2
+name: platform-jobs
+description: DB account Job — creates each app's PostgreSQL account and stores its password in Secrets Manager (design 4.4, guide 17.7 step 4)
+type: application
+version: 0.1.0

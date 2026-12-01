@@ -1,0 +1,31 @@
+# DB 계정 Job 의 나가는 흐름 허용(가이드 17.7 4단계, 설계 5.1 · 5.6 9번).
+# 기준 계층 · 네임스페이스 기본 거부(default-deny) 위에서 세 흐름만 연다. DNS 는 관리자 계층이 이미 연다.
+# - RDS: DB 서브넷 대역 5432
+# - Secrets Manager: 443 — VPC 엔드포인트가 없어 NAT 로 공개 엔드포인트에 나가므로 주소를 좁힐 수 없다(감수, 이 Job 파드에만).
+# - Pod Identity 에이전트: 169.254.170.23:80 — 자격 증명을 받는 곳. 메타데이터(169.254.169.254)와 다른 주소라 관리자 Deny 에 안 걸린다.
+#   이 링크 로컬 허용이 실제로 필요한지(집행되는지)는 확인 못 함 — 첫 실행에서 자격 증명을 받는지로 본다(5.6 9번).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: db-account-egress
+  namespace: platform-jobs
+spec:
+  podSelector:
+    matchLabels:
+      job-name: db-account-netbox
+  policyTypes: [Egress]
+  egress:
+    - to:
+        {{- range .Values.dbSubnetCidrs }}
+        - ipBlock: {cidr: {{ . | quote }}}
+        {{- end }}
+      ports:
+        - {protocol: TCP, port: 5432}
+    - to:
+        - ipBlock: {cidr: 0.0.0.0/0}
+      ports:
+        - {protocol: TCP, port: 443}
+    - to:
+        - ipBlock: {cidr: 169.254.170.23/32}
+      ports:
+        - {protocol: TCP, port: 80}

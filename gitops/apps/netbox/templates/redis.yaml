@@ -1,0 +1,50 @@
+# Redis 두 벌(가이드 17.7 5단계, 설계 5.1): redis(작업 큐) · redis-cache.
+# - 감수하는 위험: 비밀번호 · 저장 볼륨이 없다. 접근은 네트워크 정책이 netbox · netbox-worker 로만 한정한다(설계 4.4).
+#   재시작하면 작업 큐가 비어 처리 중이던 작업이 사라진다.
+# - 배포 표준: 전용 ServiceAccount · requests · 메모리 limit · readinessProbe(redis-cli ping).
+{{- range $name := list "redis" "redis-cache" }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: netbox
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: netbox
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: {{ $name }}}
+  template:
+    metadata:
+      labels: {app: {{ $name }}}
+    spec:
+      serviceAccountName: {{ $name }}
+      containers:
+        - name: redis
+          image: {{ printf "%s/%s" (required "ecrRegistry 가 비어 있습니다(루트 값)" $.Values.ecrRegistry) $.Values.redisImage | quote }}
+          ports:
+            - {name: redis, containerPort: 6379}
+          readinessProbe:
+            exec:
+              command: [redis-cli, ping]
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: netbox
+spec:
+  selector: {app: {{ $name }}}
+  ports:
+    - {name: redis, port: 6379, targetPort: redis}
+{{- end }}

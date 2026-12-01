@@ -1,0 +1,6 @@
+apiVersion: v2
+name: netbox
+description: NetBox (1st business app) — web, worker, two Redis, secrets, network policies (design 5.1, guide 17.7 step 5)
+type: application
+version: 0.1.0
+appVersion: "v4.7.6"
