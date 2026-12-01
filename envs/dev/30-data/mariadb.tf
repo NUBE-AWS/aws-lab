@@ -1,6 +1,6 @@
 # 30-data — RDS for MariaDB 11.8: 2차 업무 앱 GLPI 의 DB (설계 6.2, #148 · #136 범위 변경)
 # GLPI 는 MySQL/MariaDB 만 지원한다(PostgreSQL 불가). PostgreSQL 인스턴스(main.tf)와 같은 원칙으로 둔다:
-# 매일 새로 만들고 지움 · 인터넷 경로 없는 DB 서브넷 · 공개 접근 끔 · 노드 SG 에서만 · TLS 강제 · RDS 관리 마스터 비밀 · RDS CMK.
+# 매일 새로 만들고 지움 · 인터넷 경로 없는 DB 서브넷 · 공개 접근 끔 · 노드 · 파드 사설 서브넷에서만(#151) · TLS 강제 · RDS 관리 마스터 비밀 · RDS CMK.
 # ⚠️ 켜 두면 요금: db.t4g.micro 시간당(서울) + gp3 20GB. 30-data 와 함께 매일 emergency-down 이 지운다.
 
 # 주 판(11.8)에서 실제 판 · 파라미터 그룹 패밀리를 찾는다. 부 판은 코드에 숫자로 적지 않는다(PostgreSQL 과 같은 방식).
@@ -35,20 +35,22 @@ resource "aws_db_parameter_group" "mariadb" {
   }
 }
 
-# 보안 그룹 — PostgreSQL 의 db 그룹과 같은 방식(규칙은 별도 자원, egress 없음, 출처는 노드 SG).
+# 보안 그룹 — PostgreSQL 의 db 그룹과 같은 방식(규칙은 별도 자원, egress 없음, 출처는 노드 · 파드 사설 서브넷 대역 #151).
 resource "aws_security_group" "mariadb" {
   name        = "${var.mariadb_identifier}-db"
   description = "RDS MariaDB: allow 3306 only from the EKS node security group"
   vpc_id      = local.vpc_id
 }
 
-resource "aws_vpc_security_group_ingress_rule" "mariadb_from_nodes" {
-  security_group_id            = aws_security_group.mariadb.id
-  referenced_security_group_id = local.node_security_group_id
-  ip_protocol                  = "tcp"
-  from_port                    = 3306
-  to_port                      = 3306
-  description                  = "MariaDB from EKS nodes (design 6.2 and 5.1)"
+resource "aws_vpc_security_group_ingress_rule" "mariadb_from_private" {
+  for_each = toset(local.private_subnet_cidrs)
+
+  security_group_id = aws_security_group.mariadb.id
+  cidr_ipv4         = each.value
+  ip_protocol       = "tcp"
+  from_port         = 3306
+  to_port           = 3306
+  description       = "MariaDB from node and pod subnets (design 6.2 and 5.1, #151)"
 }
 
 # 로그 내보내기 — error 만(거부된 접속 · 오류). general · slowquery · audit 는 양이 많아 끔(비용).

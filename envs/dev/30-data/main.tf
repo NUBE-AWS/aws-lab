@@ -27,22 +27,26 @@ data "terraform_remote_state" "network" {
   }
 }
 
-# 20-cluster 가 꺼져 있으면 node_security_group_id 가 없어 plan 이 멈춘다 — 30-data 는 20-cluster 뒤에 켠다(#34 결정 A).
-data "terraform_remote_state" "cluster" {
-  backend = "s3"
-  config = {
-    bucket = local.state_bucket
-    key    = "dev/cluster/terraform.tfstate"
-    region = var.region
-  }
-}
+# 20-cluster 에는 기대지 않는다(#151) — DB 보안 그룹의 출처를 노드 보안 그룹(20-cluster 출력)이 아니라 사설 서브넷 대역
+# (10-network)으로 바꿔, 아침 켜기 · 끄기에서 30-data 를 20-cluster 와 동시에 돌린다(UP 약 10분 · DOWN 약 5분 단축).
+# 그 서브넷에는 노드 · 파드(VPC CNI)만 있다. 파드 단위 구분은 NetworkPolicy · 앱별 DB 계정 · TLS 가 겹으로 맡는다(설계 5.1 · 6.1).
 
-# 이 스택이 기대는 출력 4개를 한곳에 모은다. 앞 스택의 출력 이름이 바뀌면 여기만 고친다.
+# 이 스택이 기대는 앞 스택 출력을 한곳에 모은다. 앞 스택의 출력 이름이 바뀌면 여기만 고친다.
 locals {
   rds_kms_key_arn            = data.terraform_remote_state.foundation.outputs.rds_kms_key_arn         # 4단계: 저장 암호화(처음 만들 때만 전달, 바꿀 수 없음)
   vpc_id                     = data.terraform_remote_state.network.outputs.vpc_id                     # 3단계: DB 보안 그룹의 VPC
   database_subnet_group_name = data.terraform_remote_state.network.outputs.database_subnet_group_name # 4단계: 인터넷 경로 없는 DB 서브넷
-  node_security_group_id     = data.terraform_remote_state.cluster.outputs.node_security_group_id     # 3단계: 5432 를 허용할 출처
+  private_subnet_ids         = data.terraform_remote_state.network.outputs.private_subnet_ids         # 3단계: DB 를 허용할 출처(노드 · 파드 서브넷)
+}
+
+# 사설 서브넷의 대역 — 10-network 출력은 ID 뿐이라 대역을 조회한다(10-network 를 바꾸지 않으려고).
+data "aws_subnet" "private" {
+  for_each = toset(local.private_subnet_ids)
+  id       = each.value
+}
+
+locals {
+  private_subnet_cidrs = sort([for s in data.aws_subnet.private : s.cidr_block])
 }
 
 # --- 2단계: TLS 파라미터 그룹 (설계 6.1 「TLS 강제」) ---
@@ -82,16 +86,19 @@ resource "aws_security_group" "db" {
   vpc_id      = local.vpc_id
 }
 
-# 출처는 IP 대역이 아니라 노드 보안 그룹 — 노드를 매일 새로 만들어 IP 가 바뀌어도 규칙은 그대로다.
-# 파드 트래픽도 노드의 네트워크 인터페이스(VPC CNI)로 나가 이 그룹에서 온 것으로 보인다. Karpenter 앱 노드도 같은 그룹을 붙인다.
+# 출처는 노드 · 파드 사설 서브넷 대역(#151 — 예전에는 노드 보안 그룹). 노드를 매일 새로 만들어 IP 가 바뀌어도 대역은 그대로다.
+# 파드는 VPC CNI 로 같은 사설 서브넷의 주소를 받는다(시스템 · Karpenter 앱 노드 모두). 이 서브넷에는 노드 · 파드 말고 둔 것이 없다.
 # 파드 단위 구분은 네트워크 정책(설계 5.1)과 앱별 DB 계정이 맡는다(파드별 보안 그룹은 t 계열 노드에서 못 씀).
-resource "aws_vpc_security_group_ingress_rule" "db_from_nodes" {
-  security_group_id            = aws_security_group.db.id
-  referenced_security_group_id = local.node_security_group_id
-  ip_protocol                  = "tcp"
-  from_port                    = 5432
-  to_port                      = 5432
-  description                  = "PostgreSQL from EKS nodes (design 6.1 and 5.1)"
+# 보안 그룹 description 의 「node security group」 문구는 그대로 둔다 — 바꾸면 보안 그룹이 교체되고, 켜져 있는 RDS 가 붙어 있어 지울 수 없다.
+resource "aws_vpc_security_group_ingress_rule" "db_from_private" {
+  for_each = toset(local.private_subnet_cidrs)
+
+  security_group_id = aws_security_group.db.id
+  cidr_ipv4         = each.value
+  ip_protocol       = "tcp"
+  from_port         = 5432
+  to_port           = 5432
+  description       = "PostgreSQL from node and pod subnets (design 6.1 and 5.1, #151)"
 }
 
 # --- 3-1단계: DB 로그 그룹 (#112) ---
