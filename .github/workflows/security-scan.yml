@@ -9,6 +9,9 @@
 # - Trivy 는 Action 대신 바이너리를 판 고정 + 체크섬 확인으로 설치한다(보안 도구 Action 은 공급망 공격 대상이 되기 쉬움).
 # - zizmor(#87 2번): 워크플로 · dependabot.yml 의 위험한 작성 방식(스크립트 주입 · 과한 권한 · 위험한 트리거 ·
 #   SHA 미고정 · 자격 증명 남김 · 탈취된 커밋 등)을 검사한다. Trivy 와 같은 방식(바이너리 판 고정 + 체크섬, 두 번 실행).
+# - 내려받기는 재시도한다(--retry-all-errors). GitHub 릴리스 자산은 짧게 서명된 주소로 넘겨주는데, 이 주소가
+#   비표준 상태 618 로 실패하는 일이 있다(2026-12-01 #118 에서 두 번, 같은 실행을 다시 돌리면 성공 — #87).
+#   -f 의 기본 --retry 는 408 · 429 · 5xx 만 다시 하므로 모든 오류 재시도가 필요하다. 체크섬 확인은 그대로라 안전은 같다.
 
 name: security-scan
 
@@ -57,7 +60,7 @@ jobs:
         run: |
           set -euo pipefail
           tgz="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
-          curl -fsSL -o "$RUNNER_TEMP/$tgz" \
+          curl -fsSL --retry 4 --retry-delay 5 --retry-all-errors -o "$RUNNER_TEMP/$tgz" \
             "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/$tgz"
           echo "${TRIVY_SHA256}  $RUNNER_TEMP/$tgz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/trivy"
@@ -98,7 +101,7 @@ jobs:
         run: |
           set -euo pipefail
           tgz="zizmor-x86_64-unknown-linux-gnu.tar.gz"
-          curl -fsSL -o "$RUNNER_TEMP/$tgz" \
+          curl -fsSL --retry 4 --retry-delay 5 --retry-all-errors -o "$RUNNER_TEMP/$tgz" \
             "https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/$tgz"
           echo "${ZIZMOR_SHA256}  $RUNNER_TEMP/$tgz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/zizmor"

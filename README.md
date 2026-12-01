@@ -103,6 +103,7 @@ terraform apply
 
 - 확인할 것: 바뀐 액션의 릴리스 노트, SHA 옆 `# v판` 주석, `zizmor` 결과.
 - Dependabot이 연 PR은 Actions Secrets · OIDC를 받지 못해 `terraform-plan`이 실패할 수 있습니다(`terraform-plan.yml`이 바뀌면 모든 스택을 plan). 그러면 한 사람이 그 브랜치에 빈 커밋을 push해 사람 실행으로 다시 돌리고, **다른 사람이 승인**합니다.
+- `trivy config` · `zizmor`가 **설치 단계**(`curl: (22) … error: 618`)에서 실패하면 검사 결과가 아니라 GitHub 릴리스 내려받기의 일시 오류입니다. 워크플로가 4번까지 다시 시도하고, 그래도 실패하면 Actions 화면에서 **Re-run failed jobs**를 누릅니다(빈 커밋 필요 없음). Dependabot PR과는 관계없습니다(#87, 2026-12-01 확인).
 
 ```bash
 gh pr checkout <PR 번호>
