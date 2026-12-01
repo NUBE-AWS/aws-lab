@@ -1,0 +1,94 @@
+# GLPI 의 DB 계정 Job — RDS for MariaDB(#148, 설계 6.2 · 4.4). NetBox 의 db-account-netbox.yaml 과 같은 네 단계 · 같은 보안 설정.
+# - 1 마스터 비밀 읽기(aws-cli, 공용 스크립트) → 2 계정 확인(mariadb) → 3 앱 비밀에 넣기(aws-cli, 공용 스크립트) → 4 계정 적용 · 접속 확인(mariadb).
+# - 2 · 4단계만 MariaDB 용 스크립트(m2-*, m4-*). 판정 파일(/work/state)과 단계 사이 파일은 NetBox 와 같다.
+# - DB 접속: TLS + 서버 인증서 · 호스트 이름 확인(--ssl-verify-server-cert, RDS CA 묶음) — NetBox 의 verify-full 과 같은 뜻.
+# - 역할: 같은 ServiceAccount db-account(20-cluster Pod Identity). 정책이 rds!db-*(MariaDB 마스터 비밀 포함) 읽기와
+#   aws-lab/*/*/db-??????(aws-lab/glpi/glpi/db 포함) 쓰기를 이미 덮는다(PR #155 에서 확인).
+# - 만드는 것: 계정 glpi@'%'(REQUIRE SSL), DB glpi(utf8mb4 · utf8mb4_unicode_ci), glpi.* 모든 권한.
+# - UID 10001(Trivy KSV-0020 · 0021, PR #163 의 NetBox Job 과 같게). MariaDB 클라이언트는 UID 1000 · 읽기 전용 루트로 2026-12-01 임시 Job 에서
+#   확인했고, 10001 은 첫 실행에서 본다(aws-cli 는 #163 에서 10001 로 확인).
+{{- $ecr := required "ecrRegistry 가 비어 있습니다(루트 값)" .Values.ecrRegistry }}
+{{- $cli := printf "%s/%s" $ecr .Values.awsCliImage }}
+{{- $mdb := printf "%s/%s" $ecr .Values.mariadbImage }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-account-glpi
+  namespace: platform-jobs
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      serviceAccountName: db-account
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: work
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: scripts
+          configMap:
+            name: db-account-scripts
+        - name: rds-ca
+          configMap:
+            name: rds-ca
+      initContainers:
+        - name: read-master
+          image: {{ $cli | quote }}
+          securityContext: &sc
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          command: ["/bin/sh", "/scripts/1-read-master.sh"]
+          env:
+            - {name: HOME, value: /work}
+            - {name: MASTER_SECRET_ARN, value: {{ required "mariadbMasterSecretArn 이 비어 있습니다(루트 값)" .Values.mariadbMasterSecretArn | quote }}}
+            - {name: AWS_DEFAULT_REGION, value: ap-northeast-2}
+          resources: &res
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          volumeMounts: &mounts
+            - {name: work, mountPath: /work}
+            - {name: scripts, mountPath: /scripts}
+            - {name: rds-ca, mountPath: /etc/rds-ca, readOnly: true}
+        - name: check-account
+          image: {{ $mdb | quote }}
+          securityContext: *sc
+          command: ["/bin/sh", "/scripts/m2-check-account.sh"]
+          env: &mdbenv
+            - {name: HOME, value: /work}
+            - {name: DB_HOST, value: {{ required "mariadbAddress 가 비어 있습니다(루트 값)" .Values.mariadbAddress | quote }}}
+            - {name: APP_USER, value: glpi}
+            - {name: APP_DB, value: glpi}
+            - {name: FORCE_ROTATE, value: {{ .Values.forceRotateGlpi | toString | quote }}}
+            - {name: SSL_CA, value: /etc/rds-ca/rds-ca-ap-northeast-2.pem}
+          resources: *res
+          volumeMounts: *mounts
+        - name: put-app-secret
+          image: {{ $cli | quote }}
+          securityContext: *sc
+          command: ["/bin/sh", "/scripts/3-put-app-secret.sh"]
+          env:
+            - {name: HOME, value: /work}
+            - {name: APP_SECRET_ID, value: aws-lab/glpi/glpi/db}
+            - {name: AWS_DEFAULT_REGION, value: ap-northeast-2}
+          resources: *res
+          volumeMounts: *mounts
+      containers:
+        - name: apply-account
+          image: {{ $mdb | quote }}
+          securityContext: *sc
+          command: ["/bin/sh", "/scripts/m4-apply-account.sh"]
+          env: *mdbenv
+          resources: *res
+          volumeMounts: *mounts

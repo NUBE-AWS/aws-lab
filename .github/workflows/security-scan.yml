@@ -5,7 +5,7 @@
 #     ① 기록용: 모든 심각도 → SARIF → Code scanning(PR 「Files changed」 줄에 경고). 실패시키지 않는다
 #     ② 판정용: HIGH · CRITICAL 만, 있으면 실패
 #   한 번에 --severity HIGH,CRITICAL 로 돌리면 SARIF 에도 HIGH 이상만 남아 MEDIUM · LOW 가 안 보인다.
-# - 예외는 코드의 #trivy:ignore:<ID> 주석(근거와 함께, 예: #23 · #24).
+# - 예외는 코드의 #trivy:ignore:<ID> 주석(Terraform, 근거와 함께, 예: #23 · #24) · 쿠버네티스 · Helm 은 .trivyignore.yaml(경로 · 이유).
 # - Trivy 는 Action 대신 바이너리를 판 고정 + 체크섬 확인으로 설치한다(보안 도구 Action 은 공급망 공격 대상이 되기 쉬움).
 # - zizmor(#87 2번): 워크플로 · dependabot.yml 의 위험한 작성 방식(스크립트 주입 · 과한 권한 · 위험한 트리거 ·
 #   SHA 미고정 · 자격 증명 남김 · 탈취된 커밋 등)을 검사한다. Trivy 와 같은 방식(바이너리 판 고정 + 체크섬, 두 번 실행).
@@ -77,7 +77,7 @@ jobs:
       - name: ① 기록용 — 모든 심각도 → SARIF
         run: |
           trivy --version
-          trivy config --exit-code 0 --helm-values "$TRIVY_HELM_VALUES" --format sarif --output trivy-config.sarif .
+          trivy config --exit-code 0 --helm-values "$TRIVY_HELM_VALUES" --ignorefile .trivyignore.yaml --format sarif --output trivy-config.sarif .
 
       - name: SARIF 업로드(Code scanning)
         if: >-
@@ -93,7 +93,7 @@ jobs:
       - name: ② 판정용 — HIGH · CRITICAL 이 있거나 건너뛴 차트가 있으면 실패
         run: |
           set -o pipefail
-          trivy config --exit-code 1 --severity HIGH,CRITICAL --helm-values "$TRIVY_HELM_VALUES" --format table . 2>&1 | tee trivy-judge.log
+          trivy config --exit-code 1 --severity HIGH,CRITICAL --helm-values "$TRIVY_HELM_VALUES" --ignorefile .trivyignore.yaml --format table . 2>&1 | tee trivy-judge.log
           if grep -q "Skipping chart" trivy-judge.log; then
             echo "::error::Trivy 가 Helm 차트를 건너뛰었습니다(위 WARN 줄). 새 required 키를 .github/trivy-helm-values.yaml 에 가짜 값으로 더합니다(#137)."
             exit 1

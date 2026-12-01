@@ -1,0 +1,28 @@
+# Trivy 예외(쿠버네티스 매니페스트 · Helm 렌더링 결과) — security-scan.yml 이 --ignorefile 로 읽는다.
+# Terraform 은 코드 안의 #trivy:ignore:<ID> 주석을 쓴다. Helm 차트는 렌더링 결과에 주석이 남는지 확실하지 않아 이 파일로 둔다.
+# 규칙: 예외마다 대상 경로를 좁히고, 이유(statement)를 적는다. 새 앱을 더할 때 이유가 같으면 paths 에 더한다.
+misconfigurations:
+  # CPU limit 없음 — 의도한 설정(설계 5.3 배포 표준: CPU 는 requests 만, 메모리는 requests · limit).
+  # CPU limit 은 노드에 남는 CPU 가 있어도 쓰지 못하게 막아(CFS 스로틀링) 응답이 느려진다. 노드 자원은 requests 로 예약한다.
+  - id: KSV-0011
+    paths:
+      - "gitops/apps/netbox/templates/netbox.yaml"
+      - "gitops/apps/netbox/templates/redis.yaml"
+      - "gitops/platform-jobs/templates/db-account-netbox.yaml"
+      - "gitops/platform-jobs/templates/db-account-glpi.yaml"
+    statement: "Design 5.3: CPU requests only, no CPU limit (avoid CFS throttling). Memory has requests and limit."
+
+  # UID · GID 10000 이하 — 업무 앱은 이미지가 정한 사용자(NetBox · Redis 999)로 실행한다.
+  # 파일 소유자 · 쓰기 권한이 그 사용자에 맞춰져 있어 바꾸면 기동이 깨질 수 있다. 파드는 호스트 사용자 영역을 공유하지 않고
+  # (hostPID · hostIPC · hostNetwork 없음, PSA baseline), runAsNonRoot · 권한 제거 · 읽기 전용 루트로 실행한다.
+  # DB 계정 Job 은 이미지 사용자에 기대지 않아 10001 로 올렸다(이 예외 대상 아님).
+  - id: KSV-0020
+    paths:
+      - "gitops/apps/netbox/templates/netbox.yaml"
+      - "gitops/apps/netbox/templates/redis.yaml"
+    statement: "App images run as their built-in non-root user (UID 999); files are owned by it. No host namespaces shared."
+  - id: KSV-0021
+    paths:
+      - "gitops/apps/netbox/templates/netbox.yaml"
+      - "gitops/apps/netbox/templates/redis.yaml"
+    statement: "App images run as their built-in non-root group (GID 999); files are owned by it. No host namespaces shared."
