@@ -1,7 +1,9 @@
 # wave 21 — 하위 Application platform-resources: 컨트롤러가 읽는 클러스터 자원(가이드 16.7 6단계).
 # - gitops/platform/resources(작은 Helm 차트) — 루트 값(클러스터 이름 · 노드 역할 이름)을 받는다.
-# - 이 PR(4a): StorageClass gp3 · GatewayClass alb · EC2NodeClass/NodePool apps · ClusterSecretStore · ExternalSecret 키 제한 정책.
-#   Gateway · LoadBalancerConfiguration(ALB 생성, 인증서 필요)은 #94(ACM) 뒤 PR 4b 에서 더한다.
+# - PR 4a: StorageClass gp3 · GatewayClass alb · EC2NodeClass/NodePool apps · ClusterSecretStore · ExternalSecret 키 제한 정책.
+# - PR 4b(#94 인증서 뒤): Gateway · LoadBalancerConfiguration · TargetGroupConfiguration(ip) · 로그인 설정 · 로그인 필터 정책.
+# - Gateway · 로그인 값(인증서 · 허용 주소 · Cognito)은 여기서 required 로 막지 않는다 — 비면 이 하위 차트만 렌더링이
+#   멈추게 해(하위 차트의 required/fail), 루트 전체가 멈추지 않게 한다.
 # - 삭제 단계 2: NodePool(Karpenter EC2) · Gateway(ALB)를 담아, 컨트롤러(3)보다 먼저 지워야 AWS 자원이 정리된다(설계 8.3).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -24,6 +26,12 @@ spec:
       valuesObject:
         clusterName: {{ required "clusterName 이 비어 있습니다(25-addons 값)" .Values.clusterName | quote }}
         karpenterNodeRoleName: {{ required "karpenterNodeRoleName 이 비어 있습니다(25-addons 값)" .Values.karpenterNodeRoleName | quote }}
+        certificateArn: {{ .Values.certificateArn | quote }}
+        allowedCidrs:
+          {{- toYaml .Values.allowedCidrs | nindent 10 }}
+        cognitoUserPoolArn: {{ .Values.cognitoUserPoolArn | quote }}
+        cognitoClientId: {{ .Values.cognitoClientId | quote }}
+        cognitoDomain: {{ .Values.cognitoDomain | quote }}
   destination:
     server: https://kubernetes.default.svc
     namespace: kube-system

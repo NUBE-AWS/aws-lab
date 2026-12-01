@@ -1,0 +1,59 @@
+# 공용 Gateway(가이드 16.7 6단계, 설계 3.4 · 4.3) — ALB 하나를 만든다(#98 PR 4b, #94 인증서 뒤).
+# - TargetGroupConfiguration(기본값): 대상 유형 ip. LBC CRD 설명 「If unspecified, it will be automatically inferred as
+#   instance」(2026-12-01 kubectl explain) → 기본값 그대로면 노드 포트 대상이 되어, 공개 서브넷 대역만 받는 앱의
+#   NetworkPolicy(설계 5.1)와 맞지 않는다. 그래서 ip 를 명시한다(설계 3.7 5단계 「확인 못 함」 해소).
+# - LoadBalancerConfiguration: 인터넷 쪽(기본값 internal 이라 명시), 접속 주소는 두 사람의 주소만(allowedCidrs —
+#   25-addons 변수 검증이 빈 목록 · 0.0.0.0/0 을 거부), HTTPS 443 + ACM 인증서(*.aws.nube.it.kr, #94).
+# - Gateway: 리스너 하나 — *.aws.nube.it.kr, 보안 등급 라벨이 붙은 네임스페이스의 경로만 받는다(설계 4.3 3번 통제).
+#   Argo CD 전용 리스너는 넣지 않는다 — Argo CD 의 Cognito 로그인 설정이 따로 필요해 이번 범위 밖(가이드 17.3, #136).
+# - ⚠️ 이 Gateway 가 생기면 ALB 요금이 시작된다(켜 둔 시간만). DOWN 단계 2 에서 지워져 ALB 가 정리된다(설계 8.3).
+{{- /* required 는 빈 목록을 잡지 못한다 — 빈 목록이면 직접 멈춘다(빈 sourceRanges 는 모든 주소 허용이 될 수 있음). */}}
+{{- $cidrs := .Values.allowedCidrs }}
+{{- if not $cidrs }}{{ fail "allowedCidrs 가 비어 있습니다(25-addons 값)" }}{{ end }}
+apiVersion: gateway.k8s.aws/v1
+kind: TargetGroupConfiguration
+metadata:
+  name: default-ip
+  namespace: gateway
+spec:
+  defaultConfiguration:
+    targetType: ip
+---
+apiVersion: gateway.k8s.aws/v1
+kind: LoadBalancerConfiguration
+metadata:
+  name: public-alb
+  namespace: gateway
+spec:
+  scheme: internet-facing
+  sourceRanges:
+    {{- toYaml $cidrs | nindent 4 }}
+  listenerConfigurations:
+    - protocolPort: HTTPS:443
+      defaultCertificate: {{ required "certificateArn 이 비어 있습니다(25-addons 값 — 25-addons 를 먼저 적용)" .Values.certificateArn | quote }}
+  defaultTargetGroupConfiguration:
+    name: default-ip
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: public
+  namespace: gateway
+spec:
+  gatewayClassName: alb
+  infrastructure:
+    parametersRef:
+      group: gateway.k8s.aws
+      kind: LoadBalancerConfiguration
+      name: public-alb
+  listeners:
+    - name: https
+      protocol: HTTPS
+      port: 443
+      hostname: "*.aws.nube.it.kr"
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              nube.io/security-tier: restricted

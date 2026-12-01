@@ -2,3 +2,9 @@
 # 비어 있으면 템플릿이 렌더링을 멈춘다(required).
 clusterName: ""
 karpenterNodeRoleName: ""
+# Gateway · 로그인(#98 PR 4b)
+certificateArn: ""
+allowedCidrs: []
+cognitoUserPoolArn: ""
+cognitoClientId: ""
+cognitoDomain: ""
