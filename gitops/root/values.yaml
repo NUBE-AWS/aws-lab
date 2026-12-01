@@ -1,6 +1,6 @@
 # 루트 차트의 값(가이드 14.7 1단계).
 #
-# 아래 12개는 25-addons(envs/dev/25-addons/main.tf)가 루트 Application 의 helm.values 로 덮어쓰는 자리다.
+# 아래 14개는 25-addons(envs/dev/25-addons/main.tf)가 루트 Application 의 helm.values 로 덮어쓰는 자리다.
 # - 키 이름은 25-addons 와 같아야 한다. 다르면 값이 빈 문자열로 남고, 그 값을 받는 하위 앱이 실패한다.
 # - 공개 저장소라 실제 값(계정 ID · ARN · 주소)은 여기에 적지 않는다 — 기본값은 비워 둔다.
 clusterName: ""
@@ -10,6 +10,8 @@ karpenterNodeRoleName: ""
 certificateArn: ""
 dbMasterSecretArn: ""
 dbAddress: ""
+mariadbMasterSecretArn: ""   # 2차 GLPI 의 MariaDB(#148)
+mariadbAddress: ""
 allowedCidrs: []
 ecrRegistry: ""
 cognitoUserPoolArn: ""

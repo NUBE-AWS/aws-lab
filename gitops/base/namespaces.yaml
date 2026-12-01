@@ -1,5 +1,5 @@
-# base — 시스템 예외가 아닌 네임스페이스 3개와 네임스페이스마다의 기본 거부(가이드 14.7 3단계, 설계 5.1 · 5.3).
-# - netbox: 1차 업무 앱 / platform-jobs: DB 계정 Job(RDS 마스터 비밀을 읽는 곳) / gateway: 공용 Gateway 를 두는 곳
+# base — 시스템 예외가 아닌 네임스페이스 4개와 네임스페이스마다의 기본 거부(가이드 14.7 3단계, 설계 5.1 · 5.3).
+# - netbox: 1차 업무 앱 / glpi: 2차 업무 앱(#148) / platform-jobs: DB 계정 Job(RDS 마스터 비밀을 읽는 곳) / gateway: 공용 Gateway 를 두는 곳
 # - nube.io/security-tier=restricted: 시스템 예외가 아니라는 표시. 기준 계층 기본 거부(15장)가 이 라벨로 대상을 고른다.
 # - Pod Security Admission: enforce baseline(호스트 네트워크 · 특권 컨테이너 거부), warn · audit 는 restricted.
 # - default-deny: podSelector {} 로 모든 파드를 고르고 허용 규칙이 없다 → 들어오는 · 나가는 흐름 모두 거부.
@@ -19,6 +19,25 @@ kind: NetworkPolicy
 metadata:
   name: default-deny
   namespace: netbox
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: glpi
+  labels:
+    nube.io/security-tier: restricted
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: glpi
 spec:
   podSelector: {}
   policyTypes: [Ingress, Egress]

@@ -8,3 +8,6 @@ allowedCidrs: []
 cognitoUserPoolArn: ""
 cognitoClientId: ""
 cognitoDomain: ""
+
+# 로그인 설정(ListenerRuleConfiguration)을 둘 업무 네임스페이스. 업무 앱이 늘면 여기에 더한다(25-addons app_namespaces 와 같게).
+loginNamespaces: [netbox, glpi]

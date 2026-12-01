@@ -184,21 +184,23 @@ resource "helm_release" "argocd_apps" {
           targetRevision = var.git_revision
           path           = var.root_path
           helm = {
-            # Terraform → GitOps 로 넘기는 값 12개(설계 7.2). 비밀 값은 없다. 키 이름은 루트 차트가 읽는 이름.
+            # Terraform → GitOps 로 넘기는 값 14개(설계 7.2, #148 로 MariaDB 2개 추가). 비밀 값은 없다. 키 이름은 루트 차트가 읽는 이름.
             # 워크로드 역할 ARN 은 넘기지 않는다 — Pod Identity 연결이 AWS 쪽(20-cluster pod-identity.tf)에 있다.
             values = yamlencode({
-              clusterName           = local.cluster_name
-              vpcId                 = local.vpc_id
-              karpenterQueueName    = local.karpenter_queue_name
-              karpenterNodeRoleName = local.karpenter_node_role_name
-              certificateArn        = local.certificate_arn
-              dbMasterSecretArn     = local.master_user_secret_arn
-              dbAddress             = local.db_address
-              allowedCidrs          = var.allowed_cidrs
-              ecrRegistry           = local.ecr_registry
-              cognitoUserPoolArn    = local.cognito_user_pool_arn
-              cognitoClientId       = local.cognito_client_id
-              cognitoDomain         = local.cognito_domain
+              clusterName            = local.cluster_name
+              vpcId                  = local.vpc_id
+              karpenterQueueName     = local.karpenter_queue_name
+              karpenterNodeRoleName  = local.karpenter_node_role_name
+              certificateArn         = local.certificate_arn
+              dbMasterSecretArn      = local.master_user_secret_arn
+              dbAddress              = local.db_address
+              mariadbMasterSecretArn = local.mariadb_master_user_secret_arn
+              mariadbAddress         = local.mariadb_address
+              allowedCidrs           = var.allowed_cidrs
+              ecrRegistry            = local.ecr_registry
+              cognitoUserPoolArn     = local.cognito_user_pool_arn
+              cognitoClientId        = local.cognito_client_id
+              cognitoDomain          = local.cognito_domain
             })
           }
         }
