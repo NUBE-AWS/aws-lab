@@ -1,0 +1,61 @@
+# 보안 등급 라벨 정책 2개(가이드 15.7 2단계, 설계 5.3).
+# 원본: 온프레미스 nube-gitops policies/global/kyverno-security-tier.yaml(Kyverno 1.20.0 kind 실검증 2026-11-17).
+# 이 트랙에서 바꾼 것:
+# - 시스템 예외 목록을 설계 5.3 의 7개로 바꿈. 온프레미스와 달리 default 는 예외가 아니다(default 에는 아무것도 두지 않는다).
+#   2026-12-01 실제 네임스페이스: argocd · default · gateway · kube-node-lease · kube-public · kube-system · netbox · platform-jobs
+#   (+ 이 PR 로 kyverno). 컨트롤러가 들어오면(16장) kubectl get ns 로 다시 대조한다(설계 10장 카드).
+# - 라벨 필수 정책에 Pod Security Admission 라벨(enforce baseline 이상) 조건을 더함 — 시험하지 않은 식(병합 뒤 확인).
+# - 이 정책은 새 요청만 검사한다. 이미 있는 default(라벨 없음)는 거부하지 않는다.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: security-tier-restricted         # 라벨 필수
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail                    # Kyverno 가 응답하지 못하면 거부
+  evaluation:
+    background:
+      enabled: false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [namespaces]
+    namespaceSelector:                   # 시스템 예외 제외 — 대상이 Namespace 면 그 객체 자신의 라벨로 판단
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values:
+            - kube-system
+            - kube-node-lease
+            - kube-public
+            - argocd
+            - kyverno
+            - external-secrets
+            - amazon-cloudwatch
+  validations:
+    - expression: "object.metadata.?labels[?'nube.io/security-tier'].orValue('') == 'restricted'"
+      message: "nube.io/security-tier: restricted 라벨이 필요합니다."
+    - expression: "object.metadata.?labels[?'pod-security.kubernetes.io/enforce'].orValue('') in ['baseline', 'restricted']"
+      message: "pod-security.kubernetes.io/enforce 라벨(baseline 이상)이 필요합니다."
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: security-tier-immutable          # 라벨 변경 · 삭제 거부 — 시스템 예외도 대상
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  evaluation:
+    background:
+      enabled: false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [UPDATE]
+        resources: [namespaces]
+  validations:
+    - expression: "object.metadata.?labels[?'nube.io/security-tier'].orValue('') == oldObject.metadata.?labels[?'nube.io/security-tier'].orValue('')"
+      message: "nube.io/security-tier 라벨은 변경 · 삭제할 수 없습니다."

@@ -1,0 +1,31 @@
+# wave 12 — 하위 Application policies: 전역 정책(가이드 15.7 2 ~ 6단계, 설계 5.1 · 5.3).
+# - 출처는 이 저장소의 gitops/policies(작은 Helm 차트). 레지스트리 제한 식이 ecrRegistry 값을 받아야 해서 차트로 둔다.
+# - wave 10(kyverno)이 Healthy 가 된 뒤 만들어진다 — ValidatingPolicy 종류는 Kyverno 가 설치하는 CRD 이고 웹훅이 응답해야 한다.
+# - 삭제 단계 3: AWS 자원이 없다. 컨트롤러 · base 와 같은 마지막 단계.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: policies
+  namespace: argocd
+  labels:
+    aws-lab/down-stage: "3"
+  annotations:
+    argocd.argoproj.io/sync-wave: "12"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: {{ .Values.repoURL }}
+    targetRevision: {{ .Values.targetRevision }}
+    path: gitops/policies
+    helm:
+      valuesObject:
+        ecrRegistry: {{ required "ecrRegistry 가 비어 있습니다(25-addons 값)" .Values.ecrRegistry | quote }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false

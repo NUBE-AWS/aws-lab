@@ -1,0 +1,92 @@
+# 배포 표준 3종(가이드 15.7 5단계, 설계 5.3). 원본: 온프레미스 nube-gitops policies/global/workload-standard/
+# (Kyverno 1.20.0 kind 실검증 2026-11-16 · 17). 식은 그대로, 대상 네임스페이스만 이 트랙의 netbox · platform-jobs 로 바꿨다.
+# - 대상 목록을 안 바꾸고 옮기면 이 트랙에 그 이름이 없어 아무 파드에도 걸리지 않고 오류도 없다 → 거부 시험(18장 13번)으로 확인.
+# - workload-resources: 온프레미스는 LimitRange 기본값이 먼저 들어간 Pod 를 검사했다. 이 트랙의 base 에는 LimitRange 가 없으므로
+#   NetBox · DB 계정 Job 은 매니페스트에 requests(cpu · memory) · limits(memory)를 직접 적어야 한다(#101).
+# - 업무 네임스페이스가 늘면(2 ~ 4차) 세 목록에 함께 더한다.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: workload-resources               # CPU · 메모리 requests, 메모리 limit
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  autogen:
+    podControllers:
+      controllers: []                    # Pod 단계에서만 검사
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values: [netbox, platform-jobs]
+  validations:
+    - expression: >-
+        object.spec.containers.all(c,
+          has(c.resources) && has(c.resources.requests) &&
+          'cpu' in c.resources.requests && 'memory' in c.resources.requests &&
+          has(c.resources.limits) && 'memory' in c.resources.limits)
+      message: "CPU · 메모리 requests와 메모리 limit이 필요합니다(배포 표준)."
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: workload-standard                # 장시간 실행 서비스의 readinessProbe
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  autogen:
+    podControllers:
+      controllers: [deployments, statefulsets]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values: [netbox, platform-jobs]
+  matchConditions:
+    - name: exclude-job-daemonset-pods   # 소유자가 Job · DaemonSet 인 Pod 제외
+      expression: >-
+        !has(object.metadata.ownerReferences) ||
+        !object.metadata.ownerReferences.exists(r, r.kind in ['Job', 'DaemonSet'])
+  validations:
+    - expression: "object.spec.containers.exists(c, has(c.readinessProbe))"
+      message: "readinessProbe가 필요합니다(배포 표준)."
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: dedicated-sa                     # default ServiceAccount 금지
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  evaluation:
+    background:
+      enabled: false
+  autogen:
+    podControllers:
+      controllers: [deployments, statefulsets, daemonsets, jobs, cronjobs]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values: [netbox, platform-jobs]
+  validations:
+    - expression: "has(object.spec.serviceAccountName) && object.spec.serviceAccountName != 'default'"
+      message: "default ServiceAccount는 사용할 수 없습니다."
