@@ -145,6 +145,8 @@ CI 역할에는 명시적 거부가 붙어 있습니다(`00-foundation/ci-deny.t
 |---|---|
 | `aws-lab/netbox/netbox/secret-key` | 사람이 **한 번**(아래 절차). 클러스터를 다시 세워도 값은 그대로 |
 | `aws-lab/netbox/netbox/db` | `platform-jobs/db-account` Job(gitops 단계) — 사람이 넣지 않음 |
+| `aws-lab/glpi/glpi/db` | `platform-jobs/db-account` Job(gitops 단계) — 사람이 넣지 않음 |
+| `aws-lab/glpi/glpi/admin` | 사람이 **한 번**(아래 「GLPI 관리자 비밀번호」). GLPI 기본 관리자 `glpi`의 비밀번호 — 매일 새로 설치된 뒤 이 값으로 바뀜(#148) |
 
 `secret-key` 넣기 — 무작위 값을 임시 파일로만 다뤄 화면 · 명령 기록에 남기지 않습니다:
 
@@ -160,6 +162,25 @@ Remove-Item $f
 - `--query VersionId`: 출력에 ARN(계정 ID 포함)이 나오지 않게 합니다.
 - **다시 넣지 않습니다.** 값이 바뀌면 NetBox 세션 · 서명이 모두 무효가 됩니다. 들어갔는지는 값을 읽지 않고 확인합니다:
   `aws secretsmanager describe-secret --secret-id aws-lab/netbox/netbox/secret-key --query "length(VersionIdsToStages)"` → `1`
+
+### GLPI 관리자 비밀번호 (#148)
+
+GLPI는 새로 설치할 때마다 **알려진 비밀번호의 기본 계정 4개**(`glpi/glpi` · `tech/tech` · `normal/normal` · `post-only/postonly`)를 만들고, 이 환경은 매일 새로 설치합니다. 기동 뒤 gitops 쪽 작업이 `glpi`의 비밀번호를 이 비밀 값으로 바꾸고 나머지 3개를 끕니다. 그래서 값이 비어 있으면 그 작업이 실패해야 하며, 기본 비밀번호가 남은 채로 열리면 안 됩니다.
+
+사람이 이 비밀번호로 로그인하므로 **버리는 무작위 값이 아니라 비밀번호 관리자에 보관한 값**을 넣습니다. 입력은 화면 · 명령 기록에 남기지 않습니다:
+
+```powershell
+$s = Read-Host "GLPI glpi 비밀번호" -AsSecureString          # 입력이 화면에 보이지 않음
+$f = New-TemporaryFile
+[Net.NetworkCredential]::new('', $s).Password | Set-Content -NoNewline -Encoding utf8NoBOM $f
+aws secretsmanager put-secret-value --secret-id aws-lab/glpi/glpi/admin --secret-string "file://$f" --query VersionId --output text
+Remove-Item $f; Remove-Variable s
+```
+
+- PowerShell 5.1이면 `-Encoding utf8NoBOM` 대신 `-Encoding ascii`(영문 · 숫자 · 기호만 쓰는 비밀번호일 때).
+- 길이 16자 이상 권장. 두 사람이 같은 값을 알아야 하면 비밀번호 관리자로 나눕니다(이슈 · 메신저에 붙이지 않음).
+- 바꾸고 싶으면 다시 넣어도 됩니다 — 다음 새 설치(다음 UP) 때부터 새 값이 적용됩니다.
+- 들어갔는지 확인(값을 읽지 않음): `aws secretsmanager describe-secret --secret-id aws-lab/glpi/glpi/admin --query "length(VersionIdsToStages)"` → `1` 이상
 
 ## 야간 점검 이슈가 오면
 
