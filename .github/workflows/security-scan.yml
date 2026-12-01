@@ -7,6 +7,8 @@
 #   한 번에 --severity HIGH,CRITICAL 로 돌리면 SARIF 에도 HIGH 이상만 남아 MEDIUM · LOW 가 안 보인다.
 # - 예외는 코드의 #trivy:ignore:<ID> 주석(근거와 함께, 예: #23 · #24).
 # - Trivy 는 Action 대신 바이너리를 판 고정 + 체크섬 확인으로 설치한다(보안 도구 Action 은 공급망 공격 대상이 되기 쉬움).
+# - zizmor(#87 2번): 워크플로 · dependabot.yml 의 위험한 작성 방식(스크립트 주입 · 과한 권한 · 위험한 트리거 ·
+#   SHA 미고정 · 자격 증명 남김 · 탈취된 커밋 등)을 검사한다. Trivy 와 같은 방식(바이너리 판 고정 + 체크섬, 두 번 실행).
 
 name: security-scan
 
@@ -20,7 +22,8 @@ on:
     paths:
       - "envs/**"
       - "bootstrap/**"
-      - ".github/workflows/security-scan.yml"
+      - ".github/workflows/**"
+      - ".github/dependabot.yml"
 
 permissions: {}
 
@@ -32,6 +35,10 @@ env:
   # 판을 올릴 때는 릴리스의 trivy_<판>_checksums.txt 에서 Linux-64bit.tar.gz 줄을 함께 바꾼다.
   TRIVY_VERSION: "0.76.2"
   TRIVY_SHA256: "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf"
+  # 판을 올릴 때는 릴리스 자산 zizmor-x86_64-unknown-linux-gnu.tar.gz 의 SHA-256 을 함께 바꾼다
+  # (gh api repos/zizmorcore/zizmor/releases/tags/v<판> --jq '.assets[].digest'). 나온 지 2주 넘은 판을 쓴다.
+  ZIZMOR_VERSION: "1.32.0"
+  ZIZMOR_SHA256: "bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b"
 
 jobs:
   trivy-config:
@@ -74,3 +81,49 @@ jobs:
       # 표는 로그에 남는다. 코드 줄 · 규칙 ID 뿐이라 공개 로그에 비밀 값은 없다.
       - name: ② 판정용 — HIGH · CRITICAL 이 있으면 실패
         run: trivy config --exit-code 1 --severity HIGH,CRITICAL --format table .
+
+  zizmor:
+    name: zizmor
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write # SARIF 업로드 — 포크 PR 은 건너뜀(trivy-config 와 같음)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: zizmor 설치(판 고정 · 체크섬 확인)
+        run: |
+          set -euo pipefail
+          tgz="zizmor-x86_64-unknown-linux-gnu.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$tgz" \
+            "https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/$tgz"
+          echo "${ZIZMOR_SHA256}  $RUNNER_TEMP/$tgz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/zizmor"
+          tar -xzf "$RUNNER_TEMP/$tgz" -C "$RUNNER_TEMP/zizmor"
+          echo "$RUNNER_TEMP/zizmor" >> "$GITHUB_PATH"
+
+      # 온라인 검사(탈취된 커밋 · 알려진 취약 판 · 태그와 SHA 불일치)는 GitHub API 를 쓴다 — 읽기만 하는 기본 토큰.
+      - name: ① 기록용 — SARIF
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          zizmor --version
+          zizmor --no-progress --no-exit-codes --format sarif . > zizmor.sarif
+
+      - name: SARIF 업로드(Code scanning)
+        if: >-
+          github.event_name == 'push' ||
+          github.event.pull_request.head.repo.full_name == github.repository
+        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          sarif_file: zizmor.sarif
+          category: zizmor
+
+      # 기본 판단 기준(regular persona)의 결과가 있으면 실패. 필수 검사로 걸지는 #34 에서 결과를 보고 정한다.
+      - name: ② 판정용 — 결과가 있으면 실패
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: zizmor --no-progress --format plain .

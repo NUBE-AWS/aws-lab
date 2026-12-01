@@ -94,7 +94,21 @@ terraform apply
 | Require branches to be up to date before merging | **끔** | 켜면 병합마다 다른 PR을 모두 최신화 · 재plan해야 하고, 20 · 30 PR은 10-network가 켜져 있을 때만 통과해 번거로움. 병합 뒤 자동 apply가 다시 plan하므로 안전은 줄지 않음 |
 
 - **필수 검사는 병합만 막습니다.** `emergency-down`(끄기)과 아침 켜기(`UP`)는 수동 실행이라 검사와 관계없이 돕니다. 비상시 끄기는 막히지 않습니다.
+- `security-scan`의 **`zizmor`**(워크플로 검사, #87)는 아직 필수 검사가 아닙니다. 결과를 보고 #34에서 정합니다. 경고 줄은 PR 「Files changed」와 Security → Code scanning(분류 `zizmor`)에 보입니다.
 - **비상 우회**(검사가 고장 나 꼭 병합해야 할 때): 저장소 관리자가 Settings → Rules → `main-protect`를 잠시 **Disabled** → 병합 → 바로 다시 **Active**. 룰셋을 끈 일은 **그때마다 이슈에 기록**합니다(언제 · 왜 · 어느 PR). 룰셋 bypass 허용자는 두지 않습니다(각자 자기 PR을 승인 없이 병합할 수 있게 되므로).
+
+### Dependabot PR (#87)
+
+`.github/dependabot.yml`이 매주 월요일 09:00(서울) 워크플로 액션의 새 판을 **PR 하나로 묶어** 엽니다. 새 판이 나온 뒤 **7일 기다린 판만** 올립니다(탈취된 판이 바로 들어오지 않게).
+
+- 확인할 것: 바뀐 액션의 릴리스 노트, SHA 옆 `# v판` 주석, `zizmor` 결과.
+- Dependabot이 연 PR은 Actions Secrets · OIDC를 받지 못해 `terraform-plan`이 실패할 수 있습니다(`terraform-plan.yml`이 바뀌면 모든 스택을 plan). 그러면 한 사람이 그 브랜치에 빈 커밋을 push해 사람 실행으로 다시 돌리고, **다른 사람이 승인**합니다.
+
+```bash
+gh pr checkout <PR 번호>
+git commit --allow-empty -m "ci: 사람 실행으로 plan 다시 돌림"
+git push
+```
 
 ## CI로 적용되지 않는 변경 (#40)
 
