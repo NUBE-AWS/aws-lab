@@ -4,7 +4,10 @@
 # - sources: gateway-httproute — 호스트 이름은 HTTPRoute 에 있다(차트 기본은 service · ingress).
 # - domainFilters · --aws-zone-type=public: aws.nube.it.kr 공개 영역만. IAM 역할도 같은 범위로 한정돼 있다(#89).
 # - txtOwnerId: 매일 같은 이름으로 다시 만드는 클러스터 이름.
-# - 이미지: registry.k8s.io/external-dns/external-dns → k8s pull-through 캐시. 태그는 차트 기본(v0.24.0).
+# - 이미지: registry.k8s.io/external-dns/external-dns → k8s pull-through 캐시.
+#   digest 고정(#128 A1): 차트에 digest 키가 없고(값 스키마 additionalProperties: false) 「repository:tag」로 잇는다
+#   → tag 에 「v0.24.0@sha256:…」(다중 아키텍처 인덱스). 업스트림 · ECR 캐시 값이 같음을 확인(2026-12-01).
+#   판을 올릴 때: 차트 판 · 태그 · digest 를 함께 바꾼다.
 # - AWS_REGION: 노드의 IMDS 홉 한도가 1 이라 파드가 IMDS 로 리전을 찾지 못하고, 차트도 리전을 넣지 않는다 → 직접 준다
 #   (karpenter.yaml · LBC 의 region 과 같은 이유). 자격 증명은 Pod Identity 에이전트에서 받으므로 홉과 무관하다.
 # - 이 PR 에는 Gateway · HTTPRoute 가 없어 레코드를 만들지 않는다(Gateway 는 #94 ACM 뒤 PR 4b).
@@ -41,6 +44,7 @@ spec:
           name: external-dns
         image:
           repository: {{ required "ecrRegistry 가 비어 있습니다(25-addons 값)" .Values.ecrRegistry }}/k8s/external-dns/external-dns
+          tag: v0.24.0@sha256:a80a146d2540fa138565e404f0625157271071a06093021f27ae19d8316d10f9
         tolerations:
           - key: CriticalAddonsOnly
             operator: Exists
