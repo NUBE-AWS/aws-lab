@@ -1,0 +1,16 @@
+# 루트 Application(templates/netbox.yaml)이 valuesObject 로 덮어쓰는 값. 공개 저장소라 실제 값은 적지 않는다.
+dbAddress: ""
+ecrRegistry: ""
+
+# 캐시 접두어 뒤의 경로 · 판 · digest(설계 6.4 — digest 고정). 2026-12-01 조회.
+# - NetBox: quay.io/netboxcommunity/netbox — netbox-docker 5.1.2 의 NetBox v4.7.6(quay 최신 정식 태그)
+# - Redis: public.ecr.aws/docker/library/redis — Docker 공식 이미지(설계 5.1 이 Redis 로 정함. netbox-docker 예시는 valkey)
+netboxImage: "quay/netboxcommunity/netbox:v4.7.6-5.1.2@sha256:b8df1ddcef0e7a1844b975f20daa0d50fc72820cddb06cb71f21b86bd83a9eb0"
+redisImage: "ecr-public/docker/library/redis:8.6.4-alpine@sha256:2cc044fc5a07c9b701f8f1255a309ae9ad7856e694ac03513bf3648c01e40763"
+
+# 비밀을 Secrets Manager 에서 다시 읽는 주기. 기본 1시간이면 Job 이 비밀번호를 바꾼 뒤 그만큼 이전 값이 남는다(설계 4.4).
+secretRefreshInterval: "1m"
+
+# 설계 3.1 의 고정 대역(10-network public_subnets · database_subnets 와 같은 값 — 대역을 바꾸면 함께 바꾼다).
+publicSubnetCidrs: ["10.40.0.0/24", "10.40.1.0/24", "10.40.2.0/24"]
+dbSubnetCidrs: ["10.40.100.0/24", "10.40.101.0/24", "10.40.102.0/24"]

@@ -1,0 +1,142 @@
+# NetBox 웹 · 작업자(가이드 17.7 5단계). 환경 변수 · 포트 · 상태 확인 경로 · 작업자 명령은 netbox-docker 5.1.2 원문
+# (configuration/configuration.py · docker/health.sh · docker-compose.yml)에서 확인했다. 리소스 값 · 복제본은 이 저장소가 정한 값.
+# - 비밀은 파일로: 설정 파일이 /run/secrets/<이름>(db_password · secret_key)을 먼저 읽는다 → 환경 변수 · 프로세스 정보에 값이 없다.
+# - DB TLS: DB_SSLMODE=verify-full(설계 5.6 6번). Django 는 sslmode 만 넘기므로 CA 묶음은 libpq 환경 변수 PGSSLROOTCERT 로 준다.
+#   확인 못 함: NetBox(psycopg)가 PGSSLROOTCERT 를 읽는지는 첫 기동에서 본다 — DB 접속 오류면 이 부분.
+# - ALLOWED_HOSTS: kubelet 프로브 · ALB 상태 검사는 Host 헤더에 파드 주소를 넣으므로 POD_IP 를 더한다($(POD_IP) 는 앞에 정의된
+#   변수만 풀리므로 POD_IP 를 먼저 둔다). 설정 파일이 localhost 를 스스로 더한다.
+# - 상태 확인: /login/ 의 8080(이미지 health.sh 와 같음). 첫 기동은 DB 이전 작업으로 길어 startupProbe 로 최대 600초.
+# - strategy Recreate: 미디어 볼륨이 ReadWriteOnce 라 새 파드가 다른 노드에 뜨면 붙지 못한다. 복제본 1.
+# - 배포 표준: 전용 ServiceAccount(토큰 자동 연결 끔) · requests · 메모리 limit · readinessProbe. PSA baseline 통과(특권 없음).
+# - 초기 관리자 계정은 만들지 않는다(SKIP_SUPERUSER) — 기동 뒤 사람이 한 번 만든다(설계 4.4).
+# - 배치: 시스템 노드 taint 를 견디지 않으므로 Karpenter 가 앱 노드를 띄운다 → 이 앱이 뜨는 동안 EC2 요금.
+{{- $ecr := required "ecrRegistry 가 비어 있습니다(루트 값)" .Values.ecrRegistry }}
+{{- $img := printf "%s/%s" $ecr .Values.netboxImage }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: netbox
+  namespace: netbox
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: netbox-worker
+  namespace: netbox
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: netbox
+  namespace: netbox
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: netbox}
+  template:
+    metadata:
+      labels: {app: netbox}
+    spec:
+      serviceAccountName: netbox
+      containers:
+        - name: netbox
+          image: {{ $img | quote }}
+          ports:
+            - {name: http, containerPort: 8080}
+          env:
+            {{- include "netbox.env" . | nindent 12 }}
+          volumeMounts:
+            - {name: secrets, mountPath: /run/secrets, readOnly: true}
+            - {name: rds-ca, mountPath: /etc/rds-ca, readOnly: true}
+            - {name: media, mountPath: /opt/netbox/netbox/media}
+          startupProbe:
+            httpGet: {path: /login/, port: http}
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /login/, port: http}
+            periodSeconds: 15
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {memory: 1Gi}
+      volumes:
+        - name: secrets
+          secret:
+            secretName: netbox-secrets
+        - name: rds-ca
+          configMap:
+            name: rds-ca
+        - name: media
+          persistentVolumeClaim:
+            claimName: netbox-media
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: netbox-worker
+  namespace: netbox
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: netbox-worker}
+  template:
+    metadata:
+      labels: {app: netbox-worker}
+    spec:
+      serviceAccountName: netbox-worker
+      containers:
+        - name: worker
+          image: {{ $img | quote }}
+          command: [/opt/netbox/venv/bin/python, /opt/netbox/netbox/manage.py, rqworker]
+          env:
+            {{- include "netbox.env" . | nindent 12 }}
+          volumeMounts:
+            - {name: secrets, mountPath: /run/secrets, readOnly: true}
+            - {name: rds-ca, mountPath: /etc/rds-ca, readOnly: true}
+          readinessProbe:
+            exec:
+              command: [sh, -c, "ps -aux | grep -v grep | grep -q rqworker"]
+            periodSeconds: 15
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 512Mi}
+      volumes:
+        - name: secrets
+          secret:
+            secretName: netbox-secrets
+        - name: rds-ca
+          configMap:
+            name: rds-ca
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: netbox
+  namespace: netbox
+spec:
+  selector: {app: netbox}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: netbox-media
+  namespace: netbox
+spec:
+  storageClassName: gp3
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 1Gi}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rds-ca
+  namespace: netbox
+data:
+  {{- (.Files.Glob "files/rds-ca-*.pem").AsConfig | nindent 2 }}

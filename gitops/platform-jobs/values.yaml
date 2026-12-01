@@ -1,0 +1,15 @@
+# 루트 Application(templates/platform-jobs.yaml)이 valuesObject 로 덮어쓰는 값. 공개 저장소라 실제 값은 적지 않는다.
+# 비어 있으면 템플릿이 렌더링을 멈춘다(required).
+dbAddress: ""
+dbMasterSecretArn: ""
+ecrRegistry: ""
+
+# 강제로 비밀번호를 다시 정할 때만 PR 로 true → 한 번 실행 → false 로 되돌린다(가이드 17.7 4단계 「계정이 없을 때만 생성」).
+forceRotate: false
+
+# 캐시 접두어 뒤의 경로 · 판 · digest(설계 6.4 — digest 고정). 2026-12-01 public.ecr.aws 에서 조회한 값.
+awsCliImage: "ecr-public/aws-cli/aws-cli:2.38.1@sha256:733d5be1015825e4038c6016f3fa9954868ddee1f611b73be795a9cc2e706bfd"
+postgresImage: "ecr-public/docker/library/postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73"
+
+# 설계 3.1 의 DB 서브넷 대역(10-network database_subnets 와 같은 값 — 대역을 바꾸면 함께 바꾼다).
+dbSubnetCidrs: ["10.40.100.0/24", "10.40.101.0/24", "10.40.102.0/24"]
