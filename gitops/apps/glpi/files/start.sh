@@ -47,5 +47,20 @@ active="$(q "SELECT GROUP_CONCAT(name) FROM glpi_users WHERE name IN ('tech','no
 [ "$active" = "NULL" ] || [ -z "$active" ] || { echo "[aws-lab] still active: $active" >&2; exit 1; }
 echo "[aws-lab] tech, normal, post-only: disabled"
 
+# 3) 끈 계정의 기본 비밀번호도 무작위 값으로 바꾼다(한 겹 더 — #148 거부 시험 5번 선택 과제).
+#    꺼진 계정은 비밀번호가 맞아도 세션이 만들어지지 않지만(Session.php), 누가 다시 켜도 기본 비밀번호로 열리지 않게.
+#    기본 비밀번호가 아직 통할 때만 바꾼다(파드 재시작 때는 건너뜀). 무작위 값은 저장하지 않는다 — 이 계정들은 쓰지 않는다.
+#    꺼진 계정에도 reset_password 가 동작하고 is_active 는 0 그대로임을 2026-12-01 실클러스터에서 확인.
+for pair in tech:tech normal:normal post-only:postonly; do
+  u="${pair%%:*}"; def="${pair#*:}"
+  if verifies "$(hash_of "$u")" "$def"; then
+    rnd="$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 40)"
+    printf '%s\n%s\n' "$rnd" "$rnd" | php bin/console user:reset_password "$u" > /dev/null
+    unset rnd
+    if verifies "$(hash_of "$u")" "$def"; then echo "[aws-lab] $u: default password still works" >&2; exit 1; fi
+  fi
+done
+echo "[aws-lab] tech, normal, post-only: default passwords replaced"
+
 unset ADMIN_PW
 exec /usr/bin/supervisord -c /etc/supervisor/supervisord.conf
