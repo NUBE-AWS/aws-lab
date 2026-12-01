@@ -130,6 +130,40 @@ locals {
         eventName = ["DeleteAnalyzer", "CreateArchiveRule", "UpdateArchiveRule", "DeleteArchiveRule", "ApplyArchiveRule", "UpdateFindings"]
       }
     }
+    # EKS 접근 경로 변경(#111) — 누가 클러스터 관리자인지(액세스 항목) · 공개 엔드포인트 허용 주소와 로깅(UpdateClusterConfig) ·
+    # 어느 ServiceAccount 가 어떤 IAM 역할을 받는지(Pod Identity 연결, #81 이중 잠금의 한쪽).
+    # 매일 UP · DOWN 의 CI 역할과, 클러스터를 만들 때 EKS 가 스스로 부르는 서비스 연결 역할은 뺀다(2026-12-01 CloudTrail:
+    # GitHubActionsApply 가 대부분, AWSServiceRoleForAmazonEKS 가 Associate/DisassociateAccessPolicy 를 부름).
+    # 제외 기준은 userIdentity.arn — sessionContext.sessionIssuer.userName 으로 하면 IAM 사용자(사람 · 루트)는 그 필드가 없어
+    # anything-but 에 맞지 않고 조용히 빠진다(test-event-pattern 으로 확인). 접두어 끝의 「/」로 비슷한 이름의 역할은 빠지지 않는다.
+    # 남는 위험: CI 역할 자체가 탈취되면 이 규칙은 알리지 않는다 — ci-role-change · zizmor(#87) · CI 거부(#40)가 맡는다.
+    eks-access-change = {
+      source        = ["aws.eks"]
+      "detail-type" = ["AWS API Call via CloudTrail"]
+      detail = {
+        eventName = [
+          "CreateAccessEntry",
+          "UpdateAccessEntry",
+          "DeleteAccessEntry",
+          "AssociateAccessPolicy",
+          "DisassociateAccessPolicy",
+          "UpdateClusterConfig",
+          "CreatePodIdentityAssociation",
+          "UpdatePodIdentityAssociation",
+          "DeletePodIdentityAssociation",
+        ]
+        userIdentity = {
+          arn = [{
+            anything-but = {
+              prefix = [
+                "arn:aws:sts::${local.account_id}:assumed-role/GitHubActionsApply/",
+                "arn:aws:sts::${local.account_id}:assumed-role/AWSServiceRoleForAmazonEKS/",
+              ]
+            }
+          }]
+        }
+      }
+    }
   }
 }
 
