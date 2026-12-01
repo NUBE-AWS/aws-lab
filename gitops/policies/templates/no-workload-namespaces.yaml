@@ -1,0 +1,37 @@
+# 워크로드를 두지 않는 네임스페이스의 파드 생성 거부(#160, 설계 5.3 「호스트 접근 거부」의 빈틈).
+# - 대상: default · kube-public · kube-node-lease — EKS 가 만드는 네임스페이스로, 이 설계는 여기에 아무것도 두지 않는다
+#   (2026-12-01 세 곳 모두 파드 0개). 그런데 이곳에는 네트워크 기본 거부 · 배포 표준 · PSA 가 없어서, 우리 ECR 이미지라면
+#   privileged + hostNetwork 파드까지 허용됐다(서버 측 dry-run). hostNetwork 파드는 IMDS 홉 한도 1(#108)을 우회해
+#   노드 역할 자격 증명에 닿고, 특권 컨테이너는 노드 장악 경로다 — 시나리오는 #160 댓글.
+# - 두 겹 중 하나: PSA restricted 라벨(base, #160 PR-b)은 「위험한 파드」를, 이 정책은 「여기의 모든 파드」를 막는다.
+#   -n 을 빠뜨린 kubectl apply 처럼 보호가 없는 곳에 평범한 앱이 놓이는 실수까지 거부한다.
+# - autogen: Deployment 등 컨트롤러를 만들 때 바로 거부해, 「Deployment 는 생기고 파드만 실패」하는 상태를 남기지 않는다.
+# - kube-system · kyverno 는 Kyverno 웹훅 대상 밖(차트 기본)이라 여기 넣어도 효과가 없고, 넣지도 않는다.
+# - 예외가 필요해지면(예: 진단용 임시 파드) 이 목록에서 빼지 말고 업무 네임스페이스에서 한다.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: no-workload-namespaces
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  evaluation:
+    background:
+      enabled: false
+  autogen:
+    podControllers:
+      controllers: [deployments, statefulsets, daemonsets, jobs, cronjobs]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [pods]
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values: [default, kube-public, kube-node-lease]
+  validations:
+    - expression: "false"
+      message: "이 네임스페이스(default · kube-public · kube-node-lease)에는 워크로드를 둘 수 없습니다. 업무 네임스페이스를 쓰세요(#160)."

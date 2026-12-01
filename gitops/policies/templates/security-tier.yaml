@@ -6,6 +6,11 @@
 #   (+ 이 PR 로 kyverno). 컨트롤러가 들어오면(16장) kubectl get ns 로 다시 대조한다(설계 10장 카드).
 # - 라벨 필수 정책에 Pod Security Admission 라벨(enforce baseline 이상) 조건을 더함 — 시험하지 않은 식(병합 뒤 확인).
 # - 이 정책은 새 요청만 검사한다. 이미 있는 default(라벨 없음)는 거부하지 않는다.
+# - default 를 예외에 더함(#160, 2026-12-01): default 는 EKS 가 만들어 라벨 없이 시작하는데, 그 뒤 어떤 라벨을 붙이는
+#   변경도 막혔다 — PSA 라벨만 붙이면 아래 「라벨 필수」가, 등급 라벨까지 붙이면 security-tier-immutable 이 거부(서버 측
+#   dry-run 으로 확인). 그래서 default 를 kube-public 과 같은 「아무것도 두지 않는 시스템 네임스페이스」로 다룬다:
+#   파드 생성은 no-workload-namespaces 정책이 거부하고, PSA restricted 라벨은 base 가 붙인다(#160 PR-b).
+#   등급 라벨이 없으므로 네트워크 기본 거부(15장)의 대상은 아니다 — 파드가 없으니 거를 흐름도 없다.
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:
@@ -30,6 +35,7 @@ spec:
             - kube-system
             - kube-node-lease
             - kube-public
+            - default                    # #160 — 파드는 no-workload-namespaces 가 거부
             - argocd
             - kyverno
             - external-secrets
