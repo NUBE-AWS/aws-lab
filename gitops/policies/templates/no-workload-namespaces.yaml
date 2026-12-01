@@ -7,6 +7,10 @@
 #   -n 을 빠뜨린 kubectl apply 처럼 보호가 없는 곳에 평범한 앱이 놓이는 실수까지 거부한다.
 # - autogen: Deployment 등 컨트롤러를 만들 때 바로 거부해, 「Deployment 는 생기고 파드만 실패」하는 상태를 남기지 않는다.
 # - kube-system · kyverno 는 Kyverno 웹훅 대상 밖(차트 기본)이라 여기 넣어도 효과가 없고, 넣지도 않는다.
+# - ⚠️ 실제로 효과가 있는 곳은 default 뿐(2026-12-01 병합 뒤 dry-run): Kyverno 설정 resourceFilters(차트 기본값)에
+#   [*/*,kube-public,*] · [*/*,kube-node-lease,*] 가 있어 Kyverno 가 두 곳의 요청을 검사 없이 통과시킨다. 두 곳은
+#   PSA restricted(base system-namespaces-psa.yaml)가 유일한 보호다. 전역 필터는 Kyverno 전체 동작에 걸려 바꾸지 않았다.
+#   목록에는 남겨 둔다 — 필터가 바뀌면 그때부터 적용된다.
 # - 예외가 필요해지면(예: 진단용 임시 파드) 이 목록에서 빼지 말고 업무 네임스페이스에서 한다.
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy

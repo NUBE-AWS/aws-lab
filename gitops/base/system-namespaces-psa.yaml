@@ -1,0 +1,76 @@
+# 시스템 · 예외 네임스페이스의 Pod Security Admission 라벨(#160). 업무 네임스페이스는 namespaces.yaml.
+#
+# 왜: 이 네임스페이스들에는 PSA 라벨이 없어 특권 · hostNetwork 파드가 아무 제한 없이 허용됐다(2026-12-01 서버 측 dry-run).
+#     hostNetwork 파드는 IMDS 홉 한도 1(#108)을 우회해 노드 역할 자격 증명에 닿고, 특권 컨테이너는 노드 장악 경로다
+#     (시나리오 #160 댓글). PSA 는 API 서버에 내장된 검사라 Kyverno 가 멈추거나 걸러 내는 곳에서도 동작한다.
+#
+# | 네임스페이스                     | 왜 restricted 로 충분한가                                          | 다른 겹                          |
+# | default                          | 파드 0개, 설계상 아무것도 두지 않음                                | Kyverno no-workload-namespaces   |
+# | kube-public · kube-node-lease    | 파드 0개. Kyverno 기본 resourceFilters 가 이 둘을 보지 않아 PSA 가 유일한 보호 | 없음                     |
+# | kyverno · external-secrets       | 지금 파드 · 차트 훅 Job 모두 restricted 통과(dry-run 경고 0, 렌더 확인) | 각 차트 securityContext   |
+#
+# - 라벨만 선언한다. 이 객체들은 EKS(default · kube-*) 또는 다른 Application(CreateNamespace)이 만든다 —
+#   ServerSideApply 로 이 라벨 필드만 소유해 다른 주인의 필드를 건드리지 않는다.
+# - Delete=false 필수: base Application 은 DOWN(설계 8.3) 3단계에서 finalizer 와 함께 지워진다. 없으면 Argo CD 가 이 네임스페이스를
+#   지우려 한다 — kube-node-lease 는 실제로 지울 수 있는 네임스페이스이고(dry-run), kyverno · external-secrets 를 지우면 그 안의
+#   컨트롤러가 함께 사라진다.
+# - warn · audit 도 restricted — 위반 시도가 경고 · 감사 로그(audit, CloudWatch)에 남는다.
+# - 빠진 것
+#   - kube-system: aws-node · kube-proxy · Pod Identity 에이전트(hostNetwork) · ebs-csi-node(privileged)가 실제로 쓴다 → 범위 밖.
+#   - argocd: 설계상 argocd 네임스페이스에 닿는 것은 bootstrap 프로젝트뿐(설계 7.3) — platform 프로젝트인 base 가 바꾸면 그
+#     경계를 우회한다. 25-addons(Argo CD 를 설치하는 쪽)에서 따로 붙인다(#160 PR-c).
+# - 매일 새 클러스터에서 base 동기화(wave 10) 전까지는 라벨이 없다 — 그 사이 파드를 만드는 주체는 CI · 사람뿐.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: default
+  annotations:
+    argocd.argoproj.io/sync-options: ServerSideApply=true,Delete=false
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kube-public
+  annotations:
+    argocd.argoproj.io/sync-options: ServerSideApply=true,Delete=false
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kube-node-lease
+  annotations:
+    argocd.argoproj.io/sync-options: ServerSideApply=true,Delete=false
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kyverno
+  annotations:
+    argocd.argoproj.io/sync-options: ServerSideApply=true,Delete=false
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: external-secrets
+  annotations:
+    argocd.argoproj.io/sync-options: ServerSideApply=true,Delete=false
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
