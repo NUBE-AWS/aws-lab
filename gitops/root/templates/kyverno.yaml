@@ -16,6 +16,10 @@
 # - 웹훅 포트 9443 은 노드 보안 그룹에 클러스터 API → 노드 규칙이 있다(2026-12-01 조회).
 # - 삭제 단계 3(컨트롤러). 차트의 pre-delete 훅(웹훅 정리)이 Argo CD 삭제에서 도는지는 확인 못 함 — 남은 웹훅이 있어도
 #   다음 순서가 25-addons · 20-cluster destroy 라 클러스터와 함께 없어진다.
+# - finalizer 3개(#154): Argo CD 3.x 는 차트의 helm.sh/hook: pre-delete 훅(웹훅 정리 · 0으로 줄이기)을 PreDelete 훅으로
+#   보고 이 Application 에 pre-delete-finalizer 2개를 스스로 붙인다. Git 에 1개만 적으면 root 가 떼고 컨트롤러가 다시 붙여
+#   약 4분마다 root 가 OutOfSync ↔ 동기화를 되풀이했다(2026-12-01 로그). 실제와 같은 3개를 순서대로 적어 줄다리기를 멈춘다
+#   — 동작은 그대로(이미 붙어 있던 것). 훅을 끄려면 차트 값 webhooksCleanup.enabled: false 와 함께 아래 두 줄을 지운다.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -28,6 +32,8 @@ metadata:
     argocd.argoproj.io/compare-options: ServerSideDiff=true,IncludeMutationWebhook=true
   finalizers:
     - resources-finalizer.argocd.argoproj.io
+    - pre-delete-finalizer.argocd.argoproj.io
+    - pre-delete-finalizer.argocd.argoproj.io/cleanup
 spec:
   project: platform
   source:
