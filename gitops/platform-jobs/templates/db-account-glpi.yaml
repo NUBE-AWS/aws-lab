@@ -5,7 +5,8 @@
 # - 역할: 같은 ServiceAccount db-account(20-cluster Pod Identity). 정책이 rds!db-*(MariaDB 마스터 비밀 포함) 읽기와
 #   aws-lab/*/*/db-??????(aws-lab/glpi/glpi/db 포함) 쓰기를 이미 덮는다(PR #155 에서 확인).
 # - 만드는 것: 계정 glpi@'%'(REQUIRE SSL), DB glpi(utf8mb4 · utf8mb4_unicode_ci), glpi.* 모든 권한.
-# - 확인 못 함: MariaDB 클라이언트 이미지를 UID 1000 · 읽기 전용 루트로 실행했을 때의 동작 — 첫 실행에서 본다(NetBox 때는 임시 Job 으로 확인).
+# - UID 10001(Trivy KSV-0020 · 0021, PR #163 의 NetBox Job 과 같게). MariaDB 클라이언트는 UID 1000 · 읽기 전용 루트로 2026-12-01 임시 Job 에서
+#   확인했고, 10001 은 첫 실행에서 본다(aws-cli 는 #163 에서 10001 로 확인).
 {{- $ecr := required "ecrRegistry 가 비어 있습니다(루트 값)" .Values.ecrRegistry }}
 {{- $cli := printf "%s/%s" $ecr .Values.awsCliImage }}
 {{- $mdb := printf "%s/%s" $ecr .Values.mariadbImage }}
@@ -26,9 +27,9 @@ spec:
       restartPolicy: Never
       securityContext:
         runAsNonRoot: true
-        runAsUser: 1000
-        runAsGroup: 1000
-        fsGroup: 1000
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
         seccompProfile: {type: RuntimeDefault}
       volumes:
         - name: work
