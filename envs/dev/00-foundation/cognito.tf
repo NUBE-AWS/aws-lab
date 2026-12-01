@@ -46,6 +46,7 @@ resource "aws_cognito_user_pool_client" "alb" {
   callback_urls = [
     "https://netbox.aws.nube.it.kr/oauth2/idpresponse",
     "https://glpi.aws.nube.it.kr/oauth2/idpresponse",
+    "https://n8n.aws.nube.it.kr/oauth2/idpresponse", # #167
   ]
 
   # 없는 사용자와 틀린 비밀번호를 같은 오류로 돌려준다(사용자 존재 여부를 알려 주지 않음).
