@@ -1,0 +1,59 @@
+# 앱 노드: EC2NodeClass · NodePool apps(설계 3.3, 가이드 16.7 6단계).
+# - role: 인스턴스 프로파일이 아니라 노드 역할 이름(20-cluster). 프로파일은 Karpenter 가 만들고 지운다.
+# - AMI: al2023@latest 가 아니라 판 고정. 시스템 노드 그룹과 같은 EKS 최적화 AL2023 릴리스(1.37.1-20261119, 2026-12-01 조회)
+#   → 판 올리기는 PR 로(시스템 노드 그룹 판과 함께).
+# - 서브넷 · 보안 그룹: karpenter.sh/discovery=<클러스터 이름> 태그로 찾는다(서브넷 10-network, 노드 SG 20-cluster — SG 1개 확인).
+# - metadataOptions: IMDSv2 만 · 홉 1 — 파드가 노드 역할 자격 증명을 못 가져가게(설계 3.3 · 4.2).
+# - requirements: 온디맨드 · 스팟, t · m 계열, amd64(온프레미스 이미지 digest 가 amd64), linux.
+# - limits: CPU 8 · 메모리 32Gi 는 상한(온프레미스 메모리 예산 1.3 에 대응).
+# - disruption: 빈 노드만 줄인다(WhenEmpty, 설계 「빈 노드 통합」). consolidateAfter 1m 은 가이드 예시 값.
+# - 업무 앱 파드가 없으면 노드가 뜨지 않는다 → 이 PR 만으로는 EC2 비용 없음.
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: apps
+spec:
+  role: {{ required "karpenterNodeRoleName 이 비어 있습니다" .Values.karpenterNodeRoleName | quote }}
+  amiSelectorTerms:
+    - alias: al2023@v20261119
+  subnetSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: {{ required "clusterName 이 비어 있습니다" .Values.clusterName | quote }}
+  securityGroupSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: {{ .Values.clusterName | quote }}
+  metadataOptions:
+    httpEndpoint: enabled
+    httpPutResponseHopLimit: 1
+    httpTokens: required
+---
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: apps
+spec:
+  template:
+    spec:
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: apps
+      requirements:
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: ["on-demand", "spot"]
+        - key: karpenter.k8s.aws/instance-category
+          operator: In
+          values: ["t", "m"]
+        - key: kubernetes.io/arch
+          operator: In
+          values: ["amd64"]
+        - key: kubernetes.io/os
+          operator: In
+          values: ["linux"]
+  limits:
+    cpu: "8"
+    memory: 32Gi
+  disruption:
+    consolidationPolicy: WhenEmpty
+    consolidateAfter: 1m

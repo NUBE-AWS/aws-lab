@@ -1,0 +1,47 @@
+# wave 13 — AWS Load Balancer Controller(가이드 16.7 2단계, 설계 3.4).
+# - 차트 3.7.0(앱 v3.7.0). 차트 crds/ 에 Gateway 용 CRD(LoadBalancerConfiguration · ListenerRuleConfiguration 등)가 있다.
+# - serviceAccount.name 은 Pod Identity 연결(kube-system/aws-load-balancer-controller, 20-cluster)과 같아야 한다.
+# - region · vpcId: 노드의 메타데이터 홉 한도가 1 이라 파드가 메타데이터로 찾지 못한다 → 직접 적는다.
+# - 이미지: public.ecr.aws/eks/aws-load-balancer-controller → ecr-public pull-through 캐시. 태그는 차트 기본(v3.7.0).
+# - enableServiceMutatorWebhook: false — 차트 기본은 켜짐이고 failurePolicy Fail 이라, 컨트롤러가 멈추면 클러스터 전체의
+#   Service 생성이 거부될 수 있다. 이 설계는 Service type LoadBalancer 를 쓰지 않고 Gateway 만 쓴다(설계 3.4).
+# - 웹훅 포트 9443 은 노드 보안 그룹에 열려 있다(2026-12-01 조회).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: aws-load-balancer-controller
+  namespace: argocd
+  labels:
+    aws-lab/down-stage: "3"
+  annotations:
+    argocd.argoproj.io/sync-wave: "13"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://aws.github.io/eks-charts
+    chart: aws-load-balancer-controller
+    targetRevision: 3.7.0
+    helm:
+      valuesObject:
+        clusterName: {{ required "clusterName 이 비어 있습니다(25-addons 값)" .Values.clusterName | quote }}
+        region: ap-northeast-2
+        vpcId: {{ required "vpcId 가 비어 있습니다(25-addons 값)" .Values.vpcId | quote }}
+        serviceAccount:
+          name: aws-load-balancer-controller
+        image:
+          repository: {{ required "ecrRegistry 가 비어 있습니다(25-addons 값)" .Values.ecrRegistry }}/ecr-public/eks/aws-load-balancer-controller
+        tolerations:
+          - key: CriticalAddonsOnly
+            operator: Exists
+        enableServiceMutatorWebhook: false
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+    syncOptions:
+      - ServerSideApply=true
