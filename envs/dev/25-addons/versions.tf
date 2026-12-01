@@ -10,6 +10,11 @@ terraform {
       source  = "hashicorp/helm"
       version = "~> 3.0"
     }
+    # argocd 네임스페이스의 PSA 라벨만(psa.tf, #160). 3.5.0 = 2026-11-05 배포(나온 지 2주 넘은 판), 잠금 파일에 linux · windows 체크섬.
+    kubernetes = {
+      source  = "hashicorp/kubernetes"
+      version = "~> 3.5.0"
+    }
   }
 
   # 공통 값(bucket · region · 잠금)은 ../backend.hcl 에서 받는다.
@@ -45,5 +50,16 @@ provider "helm" {
       command     = "aws"
       args        = ["eks", "get-token", "--cluster-name", local.cluster_name, "--region", var.region]
     }
+  }
+}
+
+# helm 공급자와 같은 접속 방식(exec 토큰 — 상태에 남지 않음, 접속 주체 = apply 하는 쪽의 신원). psa.tf 에서만 쓴다.
+provider "kubernetes" {
+  host                   = data.aws_eks_cluster.this.endpoint
+  cluster_ca_certificate = base64decode(data.aws_eks_cluster.this.certificate_authority[0].data)
+  exec {
+    api_version = "client.authentication.k8s.io/v1beta1"
+    command     = "aws"
+    args        = ["eks", "get-token", "--cluster-name", local.cluster_name, "--region", var.region]
   }
 }
