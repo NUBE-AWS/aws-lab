@@ -1,0 +1,32 @@
+# wave 10 — 하위 Application base: 네임스페이스 · 기본 거부(가이드 14.7 3단계, 설계 5.3).
+# - 하위 앱을 더할 때는 이 파일과 같은 형태로 templates/ 에 파일 하나를 더한다(App of Apps).
+# - finalizer: Application 을 지우면 그 Application 이 만든 자원도 지운다. DOWN(설계 8.3 1항)이 이 동작에 기댄다.
+# - 라벨 aws-lab/down-stage: DOWN 스크립트(.github/scripts/addons-down.sh)가 이 순서로 지운다. 없으면 DOWN 이 멈춘다.
+#   base 는 네임스페이스를 지워 그 안의 모든 것이 함께 지워지므로 맨 마지막(3)이다.
+# - 동기화: 자동 · selfHeal 켬, prune 끔(설계 7.3). 자동 동기화가 없으면 루트는 이 앱이 Healthy 가 되기를 계속 기다린다.
+# - destination.namespace: Namespace 는 클러스터 범위라 이 값의 영향을 받지 않는다. 필드가 필요해 kube-system 을 적었다.
+#   NetworkPolicy 는 매니페스트에 적힌 네임스페이스로 가고, 그 네임스페이스는 platform 프로젝트의 목적지에 있어야 한다.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: base
+  namespace: argocd
+  labels:
+    aws-lab/down-stage: "3"
+  annotations:
+    argocd.argoproj.io/sync-wave: "10"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: {{ .Values.repoURL }}
+    targetRevision: {{ .Values.targetRevision }}
+    path: gitops/base
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false

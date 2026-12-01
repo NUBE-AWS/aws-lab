@@ -1,0 +1,5 @@
+apiVersion: v2
+name: root
+description: Root application that renders child Applications (design 7.3, guide 14)
+type: application
+version: 0.1.0
