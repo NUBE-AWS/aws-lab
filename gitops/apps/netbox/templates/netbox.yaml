@@ -11,7 +11,6 @@
 # - 초기 관리자 계정은 만들지 않는다(SKIP_SUPERUSER) — 기동 뒤 사람이 한 번 만든다(설계 4.4).
 # - 배치: 시스템 노드 taint 를 견디지 않으므로 Karpenter 가 앱 노드를 띄운다 → 이 앱이 뜨는 동안 EC2 요금.
 {{- $ecr := required "ecrRegistry 가 비어 있습니다(루트 값)" .Values.ecrRegistry }}
-{{- $db := required "dbAddress 가 비어 있습니다(루트 값)" .Values.dbAddress }}
 {{- $img := printf "%s/%s" $ecr .Values.netboxImage }}
 apiVersion: v1
 kind: ServiceAccount
@@ -48,19 +47,8 @@ spec:
           image: {{ $img | quote }}
           ports:
             - {name: http, containerPort: 8080}
-          env: &env
-            - name: POD_IP
-              valueFrom:
-                fieldRef: {fieldPath: status.podIP}
-            - {name: DB_HOST, value: {{ $db | quote }}}
-            - {name: DB_NAME, value: netbox}
-            - {name: DB_USER, value: netbox}
-            - {name: DB_SSLMODE, value: verify-full}
-            - {name: PGSSLROOTCERT, value: /etc/rds-ca/rds-ca-ap-northeast-2.pem}
-            - {name: REDIS_HOST, value: redis}
-            - {name: REDIS_CACHE_HOST, value: redis-cache}
-            - {name: ALLOWED_HOSTS, value: "netbox.aws.nube.it.kr $(POD_IP)"}
-            - {name: SKIP_SUPERUSER, value: "true"}
+          env:
+            {{- include "netbox.env" . | nindent 12 }}
           volumeMounts:
             - {name: secrets, mountPath: /run/secrets, readOnly: true}
             - {name: rds-ca, mountPath: /etc/rds-ca, readOnly: true}
@@ -104,7 +92,8 @@ spec:
         - name: worker
           image: {{ $img | quote }}
           command: [/opt/netbox/venv/bin/python, /opt/netbox/netbox/manage.py, rqworker]
-          env: *env
+          env:
+            {{- include "netbox.env" . | nindent 12 }}
           volumeMounts:
             - {name: secrets, mountPath: /run/secrets, readOnly: true}
             - {name: rds-ca, mountPath: /etc/rds-ca, readOnly: true}
