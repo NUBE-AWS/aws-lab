@@ -1,0 +1,93 @@
+# VPC CNI ClusterNetworkPolicy 4개(가이드 15.7 6단계, 설계 5.1).
+# 판정 순서: 관리자(Admin) 계층 → 네임스페이스의 NetworkPolicy → 기준(Baseline) 계층.
+# - 기준 계층의 거부는 앱의 NetworkPolicy 허용으로 열린다 → 앱이 흐름마다 열어야 하는 기본 거부는 기준 계층.
+# - 관리자 계층의 Deny · Accept 는 네임스페이스 정책이 뒤집지 못한다 → 어떤 허용으로도 열리면 안 되는 차단은 관리자 계층.
+# - priority 0 ~ 1000, 같은 계층에서 작을수록 먼저. 관리자 Deny(10)를 Accept(100)보다 앞에 두고, 대상 · 목적지도 겹치지 않게 했다.
+# - 기준 계층의 들어오는 쪽은 출처를 네임스페이스 · 파드로만 적을 수 있다 → ALB · 노드처럼 파드가 아닌 출처는
+#   base 의 네임스페이스별 default-deny(NetworkPolicy)가 막는다. 이 기준 계층은 그것이 빠졌을 때의 두 번째 겹이다.
+# - 집행 스위치: vpc-cni 애드온 enableNetworkPolicy="true"(2026-12-01 조회), CNI v1.22.4 · 정책 에이전트 v1.4.0.
+#   CRD clusternetworkpolicies.networking.k8s.aws(v1alpha1) 있음.
+# - 확인 못 함: 관리자 Deny 가 링크 로컬 169.254.169.254 를 실제로 잡는지 — 거부 시험(15.9) 전까지 믿는 것은 노드의 홉 한도 1.
+apiVersion: networking.k8s.aws/v1alpha1
+kind: ClusterNetworkPolicy
+metadata:
+  name: baseline-default-deny            # 라벨 붙은 네임스페이스의 파드 사이 · 바깥 흐름 기본 거부
+spec:
+  tier: Baseline
+  priority: 100
+  subject:
+    namespaces:
+      matchLabels:
+        nube.io/security-tier: restricted
+  ingress:
+    - name: deny-all-ingress
+      action: Deny
+      from:
+        - namespaces: {}
+  egress:
+    - name: deny-all-egress
+      action: Deny
+      to:
+        - networks: ["0.0.0.0/0"]
+---
+apiVersion: networking.k8s.aws/v1alpha1
+kind: ClusterNetworkPolicy
+metadata:
+  name: admin-allow-dns                  # CoreDNS 53 만 — 피어를 kube-system 전체가 아니라 CoreDNS 파드로 좁힌다
+spec:
+  tier: Admin
+  priority: 100
+  subject:
+    namespaces:
+      matchLabels:
+        nube.io/security-tier: restricted
+  egress:
+    - name: coredns
+      action: Accept
+      to:
+        - pods:
+            namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: kube-system
+            podSelector:
+              matchLabels:
+                k8s-app: kube-dns        # 2026-12-01 CoreDNS 파드 라벨 확인
+      ports:
+        - portNumber: {protocol: UDP, port: 53}
+        - portNumber: {protocol: TCP, port: 53}
+---
+apiVersion: networking.k8s.aws/v1alpha1
+kind: ClusterNetworkPolicy
+metadata:
+  name: admin-deny-metadata              # 노드 메타데이터(노드 역할 자격 증명) 차단 — 홉 한도 1 과 두 겹
+spec:
+  tier: Admin
+  priority: 10
+  subject:
+    namespaces:
+      matchLabels:
+        nube.io/security-tier: restricted
+  egress:
+    - name: node-metadata
+      action: Deny
+      to:
+        - networks: ["169.254.169.254/32"]
+---
+apiVersion: networking.k8s.aws/v1alpha1
+kind: ClusterNetworkPolicy
+metadata:
+  name: admin-deny-platform-jobs         # 업무 네임스페이스 → platform-jobs(RDS 마스터 비밀을 읽는 곳) 차단
+spec:
+  tier: Admin
+  priority: 10
+  subject:
+    namespaces:
+      matchLabels:
+        kubernetes.io/metadata.name: platform-jobs
+  ingress:
+    - name: from-workloads
+      action: Deny
+      from:
+        - namespaces:
+            matchLabels:
+              nube.io/security-tier: restricted

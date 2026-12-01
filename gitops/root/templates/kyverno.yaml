@@ -1,0 +1,63 @@
+# wave 10 — 하위 Application kyverno: 배포 시점 검증기(가이드 15.7 1단계, 설계 5.3).
+# - 차트 3.10.0(앱 v1.20.0, 2026-12-01 차트 색인의 최신 정식 판, kubeVersion >=1.25). 온프레미스와 같은 판이라 정책 식을 그대로 옮긴다.
+# - 출처 https://kyverno.github.io/kyverno/ 는 platform 프로젝트의 sourceRepos(25-addons platform_source_repos)에 있어야 한다.
+# - Argo CD 로 설치할 때(Kyverno 플랫폼 참고): ServerSideDiff 비교 · ServerSideApply 동기화, config.preserve=false.
+# - 이미지: 차트 3.10.0 의 기본 레지스트리는 reg.kyverno.io 다(가이드의 ghcr.io 와 다름). global.image.registry 를 두면
+#   모든 구성 요소(훅 Job 포함)의 레지스트리를 덮어쓴다 → ghcr pull-through 캐시 주소. 7개 이미지가 ghcr.io/kyverno/*:v1.20.0 에
+#   있는 것을 확인했다(2026-12-01). 계정 ID 는 Git 에 적지 않고 루트 값 ecrRegistry 로 받는다.
+# - toleration: 시스템 노드(CriticalAddonsOnly)에서 실행한다(설계 3.3). 구성 요소 · 훅이 global.tolerations 를 따른다.
+# - 실패 처리: forceFailurePolicyIgnore 끔(차트 기본값)을 명시 — 켜면 모든 정책이 Ignore 가 된다. 정책마다 failurePolicy: Fail.
+# - admission 3벌, 노드 사이 차이 1 이하(시스템 노드 2대 → 2 · 1). 복제본 2 이상이면 차트가 PDB 를 만든다.
+# - 웹훅 포트 9443 은 노드 보안 그룹에 클러스터 API → 노드 규칙이 있다(2026-12-01 조회).
+# - 삭제 단계 3(컨트롤러). 차트의 pre-delete 훅(웹훅 정리)이 Argo CD 삭제에서 도는지는 확인 못 함 — 남은 웹훅이 있어도
+#   다음 순서가 25-addons · 20-cluster destroy 라 클러스터와 함께 없어진다.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kyverno
+  namespace: argocd
+  labels:
+    aws-lab/down-stage: "3"
+  annotations:
+    argocd.argoproj.io/sync-wave: "10"
+    argocd.argoproj.io/compare-options: ServerSideDiff=true,IncludeMutationWebhook=true
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://kyverno.github.io/kyverno/
+    chart: kyverno
+    targetRevision: 3.10.0
+    helm:
+      valuesObject:
+        global:
+          image:
+            registry: {{ required "ecrRegistry 가 비어 있습니다(25-addons 값)" .Values.ecrRegistry }}/ghcr
+          tolerations:
+            - key: CriticalAddonsOnly
+              operator: Exists
+        config:
+          preserve: false
+        features:
+          forceFailurePolicyIgnore:
+            enabled: false
+        admissionController:
+          replicas: 3
+          topologySpreadConstraints:
+            - maxSkew: 1
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: DoNotSchedule
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/component: admission-controller
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kyverno
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

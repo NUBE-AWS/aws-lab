@@ -1,0 +1,5 @@
+apiVersion: v2
+name: policies
+description: Global policies — Kyverno ValidatingPolicy and VPC CNI ClusterNetworkPolicy (design 5.1 · 5.3, guide 15)
+type: application
+version: 0.1.0

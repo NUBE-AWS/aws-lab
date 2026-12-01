@@ -43,7 +43,12 @@ variable "ecr_public_cache_prefix" {
 variable "platform_source_repos" {
   description = "Source repos the platform project accepts (design 7.3). This repo, plus the platform apps' Helm chart repos added in PR 2 and later. Never *."
   type        = list(string)
-  default     = ["https://github.com/NUBE-AWS/aws-lab"]
+  # 차트 저장소는 gitops/root/templates/<앱>.yaml 의 repoURL 과 글자까지 같아야 한다(끝의 / 포함). 다르면 동기화 거부.
+  # 목록을 바꾸면 25-addons 를 다시 적용해야 프로젝트에 반영된다(병합 push 는 25-addons 를 적용하지 않음, #93).
+  default = [
+    "https://github.com/NUBE-AWS/aws-lab",
+    "https://kyverno.github.io/kyverno/", # Kyverno 차트 3.10.0 (#98, 가이드 15장)
+  ]
 
   validation {
     condition     = !contains(var.platform_source_repos, "*")
