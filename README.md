@@ -184,6 +184,7 @@ Remove-Item $f
 | `guardduty-finding` | GuardDuty 결과(Medium 이상) |
 | `access-analyzer-finding` | Access Analyzer 외부 접근 결과(상태 ACTIVE) — 계정 밖에서 접근할 수 있는 자원이 생김(#87) |
 | `access-analyzer-change` | 분석기 삭제, 보관 규칙 만들기 · 고치기 · 지우기 · 적용, 결과 상태 바꾸기 |
+| `eks-access-change` | EKS 액세스 항목 · 액세스 정책, 클러스터 설정(공개 엔드포인트 허용 주소 · 로깅), Pod Identity 연결을 **CI 역할 · EKS 서비스 역할이 아닌 주체**가 바꿈(#111). 사람이 로컬에서 20-cluster를 apply하거나 Pod Identity를 시험해도 옵니다 |
 
 - 본인이나 동료가 한 작업이면(예: 사람 apply로 `ci-deny.tf` 변경) 넘어갑니다. 아무도 하지 않은 작업이면 CloudTrail 이벤트 기록에서 주체 · 시각 · 원본 IP를 보고 이슈로 남깁니다.
 - `guardduty-disable`은 기능을 켜는 호출에도, `kms-key-disable`은 계정의 모든 키에도 맞습니다.
