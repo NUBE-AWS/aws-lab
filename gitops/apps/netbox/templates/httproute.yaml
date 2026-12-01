@@ -1,0 +1,45 @@
+# NetBox 경로(가이드 17.7 5단계, 설계 3.4 · 3.7 · 4.3) — netbox.aws.nube.it.kr → Service netbox:8080.
+# - parentRefs: 공용 Gateway public 의 https 리스너(*.aws.nube.it.kr). netbox 네임스페이스는 보안 등급 라벨이 있어 받아들여진다.
+# - 모든 규칙이 로그인 설정(ListenerRuleConfiguration cognito-login, platform-resources 가 만듦)을 가리킨다 —
+#   빠지면 Kyverno httproute-login-filter 가 거부한다.
+# - hostnames 의 이름은 external-dns 가 Route 53(aws.nube.it.kr)에 레코드로 만든다.
+#
+# TargetGroupConfiguration(netbox): 이 Service 의 대상 그룹 설정.
+# - 대상 유형 ip(Gateway 기본값과 같음 — 이 설정이 기본값을 대신할 때를 대비해 여기에도 적음).
+# - 상태 검사 경로 /login/: 기본 경로(/)는 로그인 전 NetBox 가 다른 곳으로 보내(302) 「건강하지 않음」이 될 수 있다.
+#   /login/ 은 200 이고 이미지의 health.sh 와 같은 경로다. ALB 상태 검사의 Host 헤더는 파드 주소라 ALLOWED_HOSTS 의 POD_IP 로 통과.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: netbox
+  namespace: netbox
+spec:
+  parentRefs:
+    - name: public
+      namespace: gateway
+      sectionName: https
+  hostnames:
+    - netbox.aws.nube.it.kr
+  rules:
+    - filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.k8s.aws
+            kind: ListenerRuleConfiguration
+            name: cognito-login
+      backendRefs:
+        - name: netbox
+          port: 8080
+---
+apiVersion: gateway.k8s.aws/v1
+kind: TargetGroupConfiguration
+metadata:
+  name: netbox
+  namespace: netbox
+spec:
+  targetReference:
+    name: netbox
+  defaultConfiguration:
+    targetType: ip
+    healthCheckConfig:
+      healthCheckPath: /login/
