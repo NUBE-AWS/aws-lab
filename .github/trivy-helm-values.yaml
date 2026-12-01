@@ -1,0 +1,26 @@
+# Trivy 전용 시험 값(#137) — security-scan.yml 의 `trivy config --helm-values` 가 읽는다. 배포에는 쓰이지 않는다.
+#
+# 왜: gitops 차트는 공개 저장소라 계정 값을 비워 두고 `required` 로 막는다(gitops/root/values.yaml).
+#     Trivy 가 값 없이 렌더링하면 실패해 차트를 통째로 건너뛰고(「Skipping chart」), 검사는 「통과」로 보였다.
+#     여기 가짜 값을 주면 차트가 렌더링되어 Kubernetes 설정 검사(securityContext · 리소스 · 호스트 접근 등)를 받는다.
+#
+# 규칙
+# - 키는 25-addons 가 루트 Application 에 주입하는 12개와 같다(gitops/root/values.yaml). 새 키를 `required` 로 더하면
+#   여기에도 가짜 값을 더한다 — 빠뜨리면 CI 가 「Skipping chart」로 실패한다(security-scan.yml ② 판정 단계).
+# - 이미지 · 서브넷 CIDR 처럼 차트에 실제 기본값이 있는 키는 덮지 않는다(실제 배포와 같은 내용을 검사하려고).
+# - 전부 가짜 값이다. 계정 ID 는 AWS 문서의 예시 계정 111122223333, 주소는 문서용 대역(RFC 5737 192.0.2.0/24) ·
+#   예약 도메인(.invalid · example). 실제 값(계정 ID · ARN · 주소 · 클라이언트 ID)을 넣지 않는다.
+
+clusterName: ci-example
+vpcId: vpc-0123456789abcdef0
+karpenterQueueName: ci-example-queue
+karpenterNodeRoleName: ci-example-node
+certificateArn: arn:aws:acm:ap-northeast-2:111122223333:certificate/00000000-0000-0000-0000-000000000000
+dbMasterSecretArn: arn:aws:secretsmanager:ap-northeast-2:111122223333:secret:ci-example-AbCdEf
+dbAddress: ci-example.db.invalid
+allowedCidrs:
+  - 192.0.2.10/32
+ecrRegistry: 111122223333.dkr.ecr.ap-northeast-2.amazonaws.com
+cognitoUserPoolArn: arn:aws:cognito-idp:ap-northeast-2:111122223333:userpool/ap-northeast-2_EXAMPLE
+cognitoClientId: ciexampleclientid0000000000
+cognitoDomain: ci-example.auth.ap-northeast-2.amazoncognito.com

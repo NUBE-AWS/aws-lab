@@ -12,6 +12,9 @@
 # - 내려받기는 재시도한다(--retry-all-errors). GitHub 릴리스 자산은 짧게 서명된 주소로 넘겨주는데, 이 주소가
 #   비표준 상태 618 로 실패하는 일이 있다(2026-12-01 #118 에서 두 번, 같은 실행을 다시 돌리면 성공 — #87).
 #   -f 의 기본 --retry 는 408 · 429 · 5xx 만 다시 하므로 모든 오류 재시도가 필요하다. 체크섬 확인은 그대로라 안전은 같다.
+# - gitops Helm 차트(#137): 계정 값이 비어 있어 값 없이는 렌더링이 실패하고 Trivy 가 차트를 건너뛴다(「Skipping chart」).
+#   가짜 값 파일(.github/trivy-helm-values.yaml)을 --helm-values 로 줘 실제로 검사하고, ② 판정 단계는 건너뛴 차트가
+#   하나라도 있으면 실패시킨다 — 새 required 키를 값 파일에 빠뜨리면 다시 조용히 건너뛰는 것을 막는다.
 
 name: security-scan
 
@@ -25,8 +28,10 @@ on:
     paths:
       - "envs/**"
       - "bootstrap/**"
+      - "gitops/**"
       - ".github/workflows/**"
       - ".github/dependabot.yml"
+      - ".github/trivy-helm-values.yaml"
 
 permissions: {}
 
@@ -38,6 +43,8 @@ env:
   # 판을 올릴 때는 릴리스의 trivy_<판>_checksums.txt 에서 Linux-64bit.tar.gz 줄을 함께 바꾼다.
   TRIVY_VERSION: "0.76.2"
   TRIVY_SHA256: "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf"
+  # gitops 차트 렌더링용 가짜 값(#137). 실제 값은 넣지 않는다 — 파일 머리 주석 참고.
+  TRIVY_HELM_VALUES: ".github/trivy-helm-values.yaml"
   # 판을 올릴 때는 릴리스 자산 zizmor-x86_64-unknown-linux-gnu.tar.gz 의 SHA-256 을 함께 바꾼다
   # (gh api repos/zizmorcore/zizmor/releases/tags/v<판> --jq '.assets[].digest'). 나온 지 2주 넘은 판을 쓴다.
   ZIZMOR_VERSION: "1.32.0"
@@ -70,7 +77,7 @@ jobs:
       - name: ① 기록용 — 모든 심각도 → SARIF
         run: |
           trivy --version
-          trivy config --exit-code 0 --format sarif --output trivy-config.sarif .
+          trivy config --exit-code 0 --helm-values "$TRIVY_HELM_VALUES" --format sarif --output trivy-config.sarif .
 
       - name: SARIF 업로드(Code scanning)
         if: >-
@@ -82,8 +89,15 @@ jobs:
           category: trivy-config
 
       # 표는 로그에 남는다. 코드 줄 · 규칙 ID 뿐이라 공개 로그에 비밀 값은 없다.
-      - name: ② 판정용 — HIGH · CRITICAL 이 있으면 실패
-        run: trivy config --exit-code 1 --severity HIGH,CRITICAL --format table .
+      # 건너뛴 Helm 차트가 있어도 실패 — 검사하지 않은 것을 「통과」로 보이지 않게(#137).
+      - name: ② 판정용 — HIGH · CRITICAL 이 있거나 건너뛴 차트가 있으면 실패
+        run: |
+          set -o pipefail
+          trivy config --exit-code 1 --severity HIGH,CRITICAL --helm-values "$TRIVY_HELM_VALUES" --format table . 2>&1 | tee trivy-judge.log
+          if grep -q "Skipping chart" trivy-judge.log; then
+            echo "::error::Trivy 가 Helm 차트를 건너뛰었습니다(위 WARN 줄). 새 required 키를 .github/trivy-helm-values.yaml 에 가짜 값으로 더합니다(#137)."
+            exit 1
+          fi
 
   zizmor:
     name: zizmor
