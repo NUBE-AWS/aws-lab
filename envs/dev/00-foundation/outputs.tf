@@ -39,13 +39,18 @@ output "rds_kms_key_arn" {
 }
 
 output "name_servers" {
-  description = "aws.nube.it.kr 영역의 네임서버 4개 — ns1 의 nube.it.kr 영역에 aws NS 레코드로 넣는다(#44). 이슈 · PR 에 붙이지 않음"
+  description = "aws.nube.it.kr 영역의 네임서버 4개 — DR 계정 nube.it.kr 영역에 aws NS 레코드로 들어가 있다(#131)"
   value       = aws_route53_zone.aws.name_servers
 }
 
 output "hosted_zone_id" {
   description = "aws.nube.it.kr 영역 ID — ACM DNS 검증 레코드와 20-cluster external-dns 역할이 읽는다(#44)"
   value       = aws_route53_zone.aws.zone_id
+}
+
+output "certificate_arn" {
+  description = "Issued ACM certificate ARN for *.aws.nube.it.kr (after DNS validation). Read by 25-addons (#94)."
+  value       = aws_acm_certificate_validation.aws_wildcard.certificate_arn
 }
 
 output "cognito_user_pool_arn" {

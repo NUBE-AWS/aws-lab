@@ -62,5 +62,5 @@ terraform state list       # 비어 있어야 DOWN 이 진행된다
 
 ## 알려진 공백
 
-- `certificate_arn`(ACM, #44 PR 2)이 아직 없어 루트에 **빈 값**으로 넘긴다(`remote-state.tf` 의 `try`). ACM PR 병합 뒤 `try` 를 지우고 다시 적용한다(#76 코멘트).
+- ~~`certificate_arn` 빈 값~~ → 해소(#94): `00-foundation` 이 발급된 인증서 ARN 을 내고, `remote-state.tf` 는 `try` 없이 읽는다. 출력이 없으면 25-addons plan 이 멈춘다(00-foundation 적용 · 발급부터 확인).
 - `default` 프로젝트는 아직 모든 출처 · 목적지를 허용한다 — PR 2 의 wave 0 에서 비운다. 그 전에는 Application 을 만들 수 있는 사람이 관리자 두 사람뿐인 것으로 막는다.

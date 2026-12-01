@@ -54,7 +54,7 @@ locals {
   db_address               = data.terraform_remote_state.data.outputs.db_address
   master_user_secret_arn   = data.terraform_remote_state.data.outputs.master_user_secret_arn
 
-  # ⚠️ 알려진 공백(#91 · #76): ACM 인증서(#44 PR 2)가 ns1 위임 대기라 출력이 아직 없다 → 없으면 빈 값.
-  # 쓰는 곳(Gateway HTTPS 리스너)은 아직 없다. ACM PR 이 병합되면 try 를 지워 출력이 없을 때 plan 이 멈추게 한다.
-  certificate_arn = try(local.foundation.certificate_arn, "")
+  # ACM 인증서(#94) — 00-foundation 이 발급을 기다린 뒤 내는 ARN. try 없음: 출력이 없으면(발급 실패 ·
+  # 00-foundation 미적용) 여기서 plan 이 멈춘다. 빈 값으로 넘어가 Gateway HTTPS 리스너가 인증서 없이 만들어지는 것보다 낫다.
+  certificate_arn = local.foundation.certificate_arn
 }
