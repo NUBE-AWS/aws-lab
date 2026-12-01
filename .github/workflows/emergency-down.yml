@@ -196,6 +196,18 @@ jobs:
           for pid in $pids; do wait "$pid" || failed=1; done
           [ "$failed" -eq 0 ] || { echo "::error::30-data · 20-cluster 중 실패가 있어 10-network 는 지우지 않았습니다(위 [이름] 줄 · 요약 표)."; exit 1; }
 
+          # 안전망(#154): LBC 가 만든 보안 그룹이 남아 있으면 지운다 — 남으면 VPC 삭제가 DependencyViolation 으로 21분 재시도 뒤 실패한다.
+          # 정상이면 addons-down.sh 가 LBC 를 지우기 전에 이 그룹이 0개가 되기를 기다리므로 여기서는 0개다.
+          # 클러스터(노드 · ENI)가 이미 지워져 붙은 곳이 없어 지울 수 있다. 그룹 ID 는 찍지 않는다(개수만).
+          sgs=$(aws ec2 describe-security-groups --filters "Name=tag:elbv2.k8s.aws/cluster,Values=$CLUSTER" \
+            --query 'SecurityGroups[].GroupId' --output text)
+          n_sg=$(wc -w <<< "$sgs")
+          if [ "$n_sg" -gt 0 ]; then
+            for g in $sgs; do aws ec2 delete-security-group --group-id "$g" > /dev/null; done
+            echo "| LBC 보안 그룹 | ⚠️ 남아 있던 ${n_sg}개 삭제(#154) |" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::LBC 가 만든 보안 그룹 ${n_sg}개가 남아 있어 지웠습니다(#154) — addons-down.sh 대기를 확인하세요."
+          fi
+
           ( down_stack envs/dev/10-network )
 
       # 앞 단계가 실패해도 임시 허용을 되돌린다. 20-cluster 를 지웠으면 클러스터가 없어 할 일이 없다.
