@@ -64,8 +64,11 @@ spec:
             httpGet: {path: /login/, port: http}
             periodSeconds: 15
           resources:
-            requests: {cpu: 250m, memory: 512Mi}
-            limits: {memory: 1Gi}
+            # 메모리: 첫 기동의 DB 이전 작업(migration)이 1Gi 를 넘어 OOMKilled(2026-12-01, PR #134 댓글).
+            # 매일 빈 DB 에서 전체 이전 작업을 다시 하므로 한도를 2Gi 로, 요청도 1Gi 로 올려 Karpenter 가
+            # 메모리가 넉넉한 노드를 고르게 한다(요청 512Mi 일 때는 t3.small 2GiB 가 뽑혀 한도 2Gi 를 다 쓸 수 없음).
+            requests: {cpu: 250m, memory: 1Gi}
+            limits: {memory: 2Gi}
       volumes:
         - name: secrets
           secret:
