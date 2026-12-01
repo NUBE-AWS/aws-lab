@@ -19,6 +19,12 @@
 # - 어느 스택이든 plan 에 destroy(교체 포함)가 1개 이상이면 그 스택에서 멈춘다. 아침 재생성은 스택이 비어 있어
 #   destroy 0 이 정상이다 — destroy 가 나오면 그사이 뭔가 섞였다는 뜻. 의도한 삭제 · 교체는 PR 병합(push)으로 적용한다.
 # - 대기 중에 취소된 병합을 다시 돌릴 때도 쓴다.
+#
+# 예약 실행(schedule) — 평일 08:00(KST) 자동 「켜기」(2026-12-01 문진중 결정):
+# - 수동 실행(UP)과 똑같이 동작한다(00~30 전부 + 25-addons). 사람이 기다리는 시간을 없애려는 것.
+# - cron 은 UTC: 「0 23 * * 0-4」 = 일~목 23:00 UTC = 월~금 08:00 KST. GitHub 예약은 몰릴 때 수 분 ~ 20분가량 늦게 시작할 수 있다.
+# - 공휴일 · 쉬는 날 · 프로젝트 종료(2026-12-17) 뒤에는 저장소 변수 AUTO_UP 을 off 로 두면 돌지 않는다(Settings → Variables).
+# - 끄기(DOWN)는 지금처럼 사람이 emergency-down 으로 한다.
 
 name: terraform-apply
 
@@ -30,6 +36,8 @@ on:
       - "envs/dev/10-*/**"
       - "envs/dev/20-*/**"
       - "envs/dev/30-*/**"
+  schedule:
+    - cron: "0 23 * * 0-4" # 월~금 08:00 KST
   workflow_dispatch:
     inputs:
       confirm:
@@ -57,7 +65,13 @@ jobs:
     name: apply
     # GitHubActionsApply 역할은 main 에서만 받을 수 있다. 다른 브랜치로 수동 실행하면 돌지 않는다.
     # 수동 실행은 UP 을 정확히 넣었을 때만(아니면 아래 refused 가 이유를 남긴다).
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.confirm == 'UP')
+    # 예약 실행은 저장소 변수 AUTO_UP 이 off 가 아닐 때만(공휴일 · 종료 뒤 멈춤 스위치).
+    if: >-
+      github.ref == 'refs/heads/main' && (
+        github.event_name == 'push' ||
+        inputs.confirm == 'UP' ||
+        (github.event_name == 'schedule' && vars.AUTO_UP != 'off')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 100
     permissions:
@@ -233,7 +247,7 @@ jobs:
       # PR plan 은 이 스택을 계속 건너뛴다 — plan 역할은 읽기 전용이라 임시 허용을 만들 수 없다.
       - id: addons
         name: 25-addons 대상 확인
-        if: github.event_name == 'workflow_dispatch' && steps.ready.outputs.ok == 'true'
+        if: (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && steps.ready.outputs.ok == 'true'
         env:
           BASE_CIDRS: ${{ secrets.TF_VAR_CLUSTER_PUBLIC_ACCESS_CIDRS }}
         run: |
