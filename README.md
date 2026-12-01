@@ -147,6 +147,9 @@ CI 역할에는 명시적 거부가 붙어 있습니다(`00-foundation/ci-deny.t
 | `aws-lab/netbox/netbox/db` | `platform-jobs/db-account` Job(gitops 단계) — 사람이 넣지 않음 |
 | `aws-lab/glpi/glpi/db` | `platform-jobs/db-account` Job(gitops 단계) — 사람이 넣지 않음 |
 | `aws-lab/glpi/glpi/admin` | 사람이 **한 번**(아래 「GLPI 관리자 비밀번호」). GLPI 기본 관리자 `glpi`의 비밀번호 — 매일 새로 설치된 뒤 이 값으로 바뀜(#148) |
+| `aws-lab/n8n/n8n/db` | `platform-jobs/db-account` Job(gitops 단계) — 사람이 넣지 않음 |
+| `aws-lab/n8n/n8n/encryption-key` | 사람이 **한 번**, **다시 넣지 않음**(아래 「n8n 비밀」) — 저장된 자격 증명을 암호화하는 키 |
+| `aws-lab/n8n/n8n/owner` | 사람이 한 번(바꿀 수 있음, 아래 「n8n 비밀」) — 소유자 이메일 + bcrypt 해시(JSON) |
 
 `secret-key` 넣기 — 무작위 값을 임시 파일로만 다뤄 화면 · 명령 기록에 남기지 않습니다:
 
@@ -181,6 +184,35 @@ Remove-Item $f; Remove-Variable s
 - 길이 16자 이상 권장. 두 사람이 같은 값을 알아야 하면 비밀번호 관리자로 나눕니다(이슈 · 메신저에 붙이지 않음).
 - 바꾸고 싶으면 다시 넣어도 됩니다 — 다음 새 설치(다음 UP) 때부터 새 값이 적용됩니다.
 - 들어갔는지 확인(값을 읽지 않음): `aws secretsmanager describe-secret --secret-id aws-lab/glpi/glpi/admin --query "length(VersionIdsToStages)"` → `1` 이상
+
+### n8n 비밀 (#167)
+
+**`encryption-key`** — n8n이 저장하는 다른 서비스 자격 증명(API 키 등)을 암호화하는 상위 키입니다. 무작위 값을 **한 번** 넣고 **다시 넣지 않습니다**(바꾸면 저장된 자격 증명을 풀 수 없고, n8n이 기동에 실패할 수 있음). 절차는 위 `secret-key`와 같습니다:
+
+```powershell
+$f = New-TemporaryFile
+$b = New-Object byte[] 32
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+[Convert]::ToBase64String($b) | Set-Content -NoNewline -Encoding ascii $f
+aws secretsmanager put-secret-value --secret-id aws-lab/n8n/n8n/encryption-key --secret-string "file://$f" --query VersionId --output text
+Remove-Item $f
+```
+
+**`owner`** — n8n이 매일 기동할 때 소유자 계정을 이 값으로 덮어씁니다(`N8N_INSTANCE_OWNER_EMAIL` · `_PASSWORD_HASH`). 값은 JSON `{"email": "...", "password_hash": "<bcrypt>"}`이고, **평문 비밀번호는 저장하지 않고 bcrypt 해시만** 넣습니다. 비밀번호는 비밀번호 관리자에 보관한 값을 쓰고, 이메일 · 비밀번호 모두 화면 · 명령 기록에 남기지 않습니다.
+
+```powershell
+$env:OWNER_EMAIL = Read-Host "n8n 소유자 이메일"; $env:WSLENV = 'OWNER_EMAIL'
+$f = New-TemporaryFile
+# WSL Ubuntu의 python3 + bcrypt로 해시. 비밀번호는 getpass가 화면에 보이지 않게 받음(명령줄 · 기록에 남지 않음)
+wsl -d Ubuntu-24.04 -e python3 -c "import bcrypt,getpass,json,os; print(json.dumps({'email': os.environ['OWNER_EMAIL'], 'password_hash': bcrypt.hashpw(getpass.getpass('n8n owner password: ').encode(), bcrypt.gensalt(12)).decode()}), end='')" | Set-Content -NoNewline -Encoding ascii $f
+aws secretsmanager put-secret-value --secret-id aws-lab/n8n/n8n/owner --secret-string "file://$f" --query VersionId --output text
+Remove-Item $f; Remove-Item Env:OWNER_EMAIL, Env:WSLENV
+```
+
+- 해시 형식: n8n은 `$2a$` · `$2b$` · `$2y$`를 모두 받습니다(형식 검사 `^\$2[aby]\$\d{2}\$…`, 비교 라이브러리 bcryptjs 2.4.3 — n8n@2.49.9 소스 확인). 위 명령은 `$2b$12$…`(60자)를 만듭니다.
+- WSL이 없으면 Python이 있는 다른 환경에서 같은 코드(`pip install bcrypt`)를 쓰거나, `htpasswd -nBC 12 ""`(입력을 묻는 방식, 출력 앞의 `:`는 지움)로 해시를 만든 뒤 JSON을 직접 구성합니다. 비밀번호를 명령줄 인자로 넘기지 않습니다.
+- 바꾸고 싶으면 다시 넣어도 됩니다 — 다음 n8n 기동 때 적용됩니다.
+- 들어갔는지 확인(값을 읽지 않음): `aws secretsmanager describe-secret --secret-id aws-lab/n8n/n8n/owner --query "length(VersionIdsToStages)"` → `1` 이상
 
 ## 야간 점검 이슈가 오면
 
