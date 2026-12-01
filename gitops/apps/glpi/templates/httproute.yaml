@@ -1,0 +1,44 @@
+# GLPI 경로(#148, 설계 3.4 · 3.7 · 4.3) — glpi.aws.nube.it.kr → Service glpi:80. NetBox(apps/netbox/templates/httproute.yaml)와 같은 모양.
+# - 공용 Gateway public 의 https 리스너(*.aws.nube.it.kr). 모든 규칙이 로그인 설정(cognito-login, #161 이 glpi 에 만듦)을 가리킨다 —
+#   빠지면 Kyverno httproute-login-filter 가 거부한다. 이름은 external-dns 가 Route 53 에 만든다.
+# - Cognito 앱 클라이언트 콜백에 https://glpi.aws.nube.it.kr/oauth2/idpresponse 가 있다(#155).
+#
+# TargetGroupConfiguration(glpi): 대상 유형 ip, 상태 검사 /pics/favicon.ico(정적 파일, 200).
+# GLPI 페이지(/status.php · /)는 쓰지 않는다 — 세션 쿠키 Secure 설정 때문에 HTTPS 가 아닌 요청(ALB 상태 검사는 HTTP)을 400 으로
+# 거부한다(2026-12-01 실클러스터에서 확인). 사용자 요청은 ALB 가 X-Forwarded-Proto: https 를 붙이고, ALB(공개 서브넷)를
+# 믿을 프록시로 둬서(local_define.php) 통과한다 — 확인 못 함: 병합 뒤 브라우저 접속으로 확인.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: glpi
+  namespace: glpi
+spec:
+  parentRefs:
+    - name: public
+      namespace: gateway
+      sectionName: https
+  hostnames:
+    - {{ .Values.host }}
+  rules:
+    - filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.k8s.aws
+            kind: ListenerRuleConfiguration
+            name: cognito-login
+      backendRefs:
+        - name: glpi
+          port: 80
+---
+apiVersion: gateway.k8s.aws/v1
+kind: TargetGroupConfiguration
+metadata:
+  name: glpi
+  namespace: glpi
+spec:
+  targetReference:
+    name: glpi
+  defaultConfiguration:
+    targetType: ip
+    healthCheckConfig:
+      healthCheckPath: /pics/favicon.ico

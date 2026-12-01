@@ -1,0 +1,32 @@
+# wave 60 — 하위 Application glpi: 2차 업무 앱(#148, 설계 6.2).
+# - apps 프로젝트: 출처는 이 저장소, 목적지는 업무 네임스페이스뿐, 클러스터 범위 자원 없음, ListenerRuleConfiguration 생성 불가(설계 7.3).
+# - 앞선 것: base(glpi 네임스페이스) · platform-resources(로그인 설정 · ClusterSecretStore) · platform-jobs(DB 계정 · 비밀, wave 30) — #161.
+# - 삭제 단계 1: 업무 앱이 맨 먼저(PVC → EBS 볼륨이 함께 정리됨, 설계 8.3).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: glpi
+  namespace: argocd
+  labels:
+    aws-lab/down-stage: "1"
+  annotations:
+    argocd.argoproj.io/sync-wave: "60"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: apps
+  source:
+    repoURL: {{ .Values.repoURL }}
+    targetRevision: {{ .Values.targetRevision }}
+    path: gitops/apps/glpi
+    helm:
+      valuesObject:
+        mariadbAddress: {{ required "mariadbAddress 가 비어 있습니다(25-addons 값)" .Values.mariadbAddress | quote }}
+        ecrRegistry: {{ required "ecrRegistry 가 비어 있습니다(25-addons 값)" .Values.ecrRegistry | quote }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: glpi
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
