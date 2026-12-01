@@ -1,0 +1,19 @@
+# n8n 이 시작할 때 가져올 워크플로(#167) — Git 이 원본. 매일 DB 를 새로 만들므로 웹에서 만든 워크플로는 사라진다 →
+# 남길 워크플로는 JSON 으로 files/workflows/ 에 두고 PR 로 바꾼다(id 고정, values.yaml publishWorkflowIds 에도 적는다).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: n8n-workflows
+  namespace: n8n
+data:
+  health-check.json: |
+    {{- .Files.Get "files/workflows/health-check.json" | nindent 4 }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rds-ca
+  namespace: n8n
+data:
+  rds-ca-ap-northeast-2.pem: |
+    {{- .Files.Get "files/rds-ca-ap-northeast-2.pem" | nindent 4 }}

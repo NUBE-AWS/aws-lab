@@ -1,0 +1,54 @@
+# n8n 네트워크 정책(#167, 설계 5.1 · 5.6) — 기본 거부(base) 위에서 연다.
+# - ALB → n8n 5678: 공개 서브넷 대역에서(IP 대상).
+# - n8n → RDS PostgreSQL 5432: DB 서브넷 대역.
+# - n8n → 내부 앱(#167 결정 2 · 5): 워크플로가 부를 곳만 — GLPI 80 · NetBox 8080. 받는 쪽에도 허용 정책이 있다
+#   (apps/glpi · apps/netbox 의 *-from-n8n). 이 정책 밖의 내부 앱 · 인터넷은 막힌다.
+# - 인터넷은 열지 않는다 — n8n 자체 텔레메트리 · 버전 알림 · 템플릿 · 커뮤니티 노드 · 라이선스 갱신은 환경 변수로 끔(templates/n8n.yaml).
+#   워크플로가 바깥 API 를 불러야 하면 그 대상만 PR 로 더한다.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: n8n-from-alb
+  namespace: n8n
+spec:
+  podSelector:
+    matchLabels: {app: n8n}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        {{- range .Values.publicSubnetCidrs }}
+        - ipBlock: {cidr: {{ . | quote }}}
+        {{- end }}
+      ports:
+        - {protocol: TCP, port: 5678}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: n8n-egress
+  namespace: n8n
+spec:
+  podSelector:
+    matchLabels: {app: n8n}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        {{- range .Values.dbSubnetCidrs }}
+        - ipBlock: {cidr: {{ . | quote }}}
+        {{- end }}
+      ports:
+        - {protocol: TCP, port: 5432}
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: glpi}
+          podSelector:
+            matchLabels: {app: glpi}
+      ports:
+        - {protocol: TCP, port: 80}
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: netbox}
+          podSelector:
+            matchLabels: {app: netbox}
+      ports:
+        - {protocol: TCP, port: 8080}

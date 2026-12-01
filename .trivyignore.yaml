@@ -12,9 +12,10 @@ misconfigurations:
       - "gitops/platform-jobs/templates/db-account-glpi.yaml"
       - "gitops/platform-jobs/templates/db-account-n8n.yaml"
       - "gitops/apps/glpi/templates/glpi.yaml"
+      - "gitops/apps/n8n/templates/n8n.yaml"
     statement: "Design 5.3: CPU requests only, no CPU limit (avoid CFS throttling). Memory has requests and limit."
 
-  # UID · GID 10000 이하 — 업무 앱은 이미지가 정한 사용자(NetBox · Redis 999, GLPI 33 www-data)로 실행한다.
+  # UID · GID 10000 이하 — 업무 앱은 이미지가 정한 사용자(NetBox · Redis 999, GLPI 33 www-data, n8n 1000 node)로 실행한다.
   # 파일 소유자 · 쓰기 권한이 그 사용자에 맞춰져 있어 바꾸면 기동이 깨질 수 있다. 파드는 호스트 사용자 영역을 공유하지 않고
   # (hostPID · hostIPC · hostNetwork 없음, PSA baseline), runAsNonRoot · 권한 제거 · 읽기 전용 루트로 실행한다.
   # DB 계정 Job 은 이미지 사용자에 기대지 않아 10001 로 올렸다(이 예외 대상 아님).
@@ -23,13 +24,15 @@ misconfigurations:
       - "gitops/apps/netbox/templates/netbox.yaml"
       - "gitops/apps/netbox/templates/redis.yaml"
       - "gitops/apps/glpi/templates/glpi.yaml"
-    statement: "App images run as their built-in non-root user (NetBox/Redis 999, GLPI 33); files are owned by it. No host namespaces shared."
+      - "gitops/apps/n8n/templates/n8n.yaml"
+    statement: "App images run as their built-in non-root user (NetBox/Redis 999, GLPI 33, n8n 1000); files are owned by it. No host namespaces shared."
   - id: KSV-0021
     paths:
       - "gitops/apps/netbox/templates/netbox.yaml"
       - "gitops/apps/netbox/templates/redis.yaml"
       - "gitops/apps/glpi/templates/glpi.yaml"
-    statement: "App images run as their built-in non-root group (NetBox/Redis 999, GLPI 33); files are owned by it. No host namespaces shared."
+      - "gitops/apps/n8n/templates/n8n.yaml"
+    statement: "App images run as their built-in non-root group (NetBox/Redis 999, GLPI 33, n8n 1000); files are owned by it. No host namespaces shared."
 
   # GLPI: 권한 NET_BIND_SERVICE 추가 · 80 번 포트 — 공식 이미지가 Apache 실행 파일에 파일 권한(setcap cap_net_bind_service)을 붙여 두어,
   # 모든 권한을 빼면 Apache 실행 자체가 「Operation not permitted」로 거부된다(2026-12-01 임시 파드로 확인, #148).
