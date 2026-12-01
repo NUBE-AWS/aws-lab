@@ -2,7 +2,8 @@
 #
 # - 대상은 envs/dev 의 00 · 10 · 20 · 30. bootstrap(상태 버킷)은 사람이 한다.
 # - 25-addons(클러스터 API)는 수동 실행(UP)에서만, 30 다음에 실행 중에만 EKS API 를 열어 적용한다(#93, 개발 환경 한정).
-# - 순서는 번호순(00 → 10 → 20 → 30). 한 job 안에서 차례로 돌려 순서를 보장하고, 앞이 실패하면 멈춘다.
+# - 순서는 00 → 10 → (20 · 30 동시, #151) → 25. 30-data 는 20-cluster 출력을 읽지 않는다(DB 출처 = 사설 서브넷 대역). 앞이 실패하면 멈추고,
+#   20 · 30 중 하나가 실패해도 다른 하나는 끝까지 돌린 뒤 멈춘다(동시 실행이라 중간에 끊지 않음 — 상태 잠금이 남지 않게).
 # - AWS 인증은 OIDC → GitHubActionsApply(main 브랜치만 받을 수 있음, 00-foundation/github-oidc.tf).
 # - 공개 저장소라 plan · apply 전문은 로그에 남기지 않는다(파일로만 두고 실패 때 Terraform 오류 제목 줄(Error:)만, 설계 7.4).
 #
@@ -173,32 +174,34 @@ jobs:
           use_lockfile = true
           EOF
 
-          log="$RUNNER_TEMP/tf.log"
-          fail() {
-            echo "| \`$1\` | ❌ $2 실패 |" >> "$GITHUB_STEP_SUMMARY"
-            # 00 이 거부로 실패하면 사람 apply 가 밀린 것(#40). 뒤 스택도 이 때문에 멈춘다.
-            if [ "$1" = "envs/dev/00-foundation" ] && grep -q 'AccessDenied' "$log"; then
-              echo "> 00-foundation 이 \`AccessDenied\` 로 실패했습니다 — CI 로 적용되지 않는 변경(CI 역할 · 거부 문장 · CloudTrail · GuardDuty)이 main 에 있고 아직 사람이 apply 하지 않았습니다. 로컬에서 00-foundation 을 apply 하면 다음 실행부터 풀립니다(README 「CI로 적용되지 않는 변경」)." >> "$GITHUB_STEP_SUMMARY"
-            fi
-            # 오류 제목 줄만 찍는다(공개 저장소 로그). 전문은 사람이 로컬에서 같은 명령으로 본다.
-            grep -E '^(│ )?Error: ' "$log" || echo "(Error: 줄 없음 — 전문은 로컬에서 같은 명령으로)"
-            exit 1
-          }
+          # 스택 하나를 plan → apply 한다. 로그 · 계획 파일은 스택마다 따로 둔다 — 20 · 30 을 동시에 돌리기 때문(#151).
+          # 실패하면 fail 이 exit 1 — 백그라운드(서브셸)로 돌 때는 그 서브셸만 끝나고, 아래 wait 가 실패를 모은다.
+          run_stack() {
+            local s=$1 n log
+            n=$(basename "$s")
+            log="$RUNNER_TEMP/tf-$n.log"
+            fail() {
+              echo "| \`$s\` | ❌ $1 실패 |" >> "$GITHUB_STEP_SUMMARY"
+              # 00 이 거부로 실패하면 사람 apply 가 밀린 것(#40). 뒤 스택도 이 때문에 멈춘다.
+              if [ "$s" = "envs/dev/00-foundation" ] && grep -q 'AccessDenied' "$log"; then
+                echo "> 00-foundation 이 \`AccessDenied\` 로 실패했습니다 — CI 로 적용되지 않는 변경(CI 역할 · 거부 문장 · CloudTrail · GuardDuty)이 main 에 있고 아직 사람이 apply 하지 않았습니다. 로컬에서 00-foundation 을 apply 하면 다음 실행부터 풀립니다(README 「CI로 적용되지 않는 변경」)." >> "$GITHUB_STEP_SUMMARY"
+              fi
+              # 오류 제목 줄만 찍는다(공개 저장소 로그). 전문은 사람이 로컬에서 같은 명령으로 본다.
+              grep -E '^(│ )?Error: ' "$log" | sed "s|^|[$n] |" || echo "[$n] (Error: 줄 없음 — 전문은 로컬에서 같은 명령으로)"
+              exit 1
+            }
 
-          { echo "### terraform apply ($EVENT)"; echo; echo "| 스택 | 결과 |"; echo "| :-- | :-- |"; } >> "$GITHUB_STEP_SUMMARY"
-
-          for s in $STACKS; do
-            echo "::group::$s"
-            terraform -chdir="$s" init -backend-config="$RUNNER_TEMP/backend.hcl" -no-color > "$log" 2>&1 || fail "$s" init
+            echo "[$n] 시작"
+            terraform -chdir="$s" init -backend-config="$RUNNER_TEMP/backend.hcl" -no-color > "$log" 2>&1 || fail init
 
             # push 로는 지워진 스택을 만들지 않는다(#41). state list 자체가 실패하면(인증 · 잠금 · 백엔드 오류)
             # 「비어 있음」으로 착각하지 않도록 실패로 멈춘다(emergency-down 과 같은 방식).
             if [ "$EVENT" = "push" ]; then
-              terraform -chdir="$s" state list > "$RUNNER_TEMP/state.txt" 2> "$log" || fail "$s" "state list"
-              if [ ! -s "$RUNNER_TEMP/state.txt" ]; then
+              terraform -chdir="$s" state list > "$RUNNER_TEMP/state-$n.txt" 2> "$log" || fail "state list"
+              if [ ! -s "$RUNNER_TEMP/state-$n.txt" ]; then
                 echo "| \`$s\` | ⏭️ 지워진 상태 — 건너뜀(켜려면 수동 실행) |" >> "$GITHUB_STEP_SUMMARY"
-                echo "지워진 상태 — 건너뜀"
-                echo "::endgroup::"; continue
+                echo "[$n] 지워진 상태 — 건너뜀"
+                return 0
               fi
             fi
 
@@ -210,24 +213,26 @@ jobs:
 
             set +e
             terraform -chdir="$s" plan -no-color -lock-timeout=120s -detailed-exitcode -out=tfplan > "$log" 2>&1
-            rc=$?
+            local rc=$?
             set -e
             # 0 = 변경 없음, 2 = 변경 있음, 1 = 오류
-            [ "$rc" -eq 1 ] && fail "$s" plan
+            [ "$rc" -eq 1 ] && fail plan
             if [ "$rc" -eq 0 ]; then
               echo "| \`$s\` | 변경 없음 |" >> "$GITHUB_STEP_SUMMARY"
-              echo "::endgroup::"; continue
+              echo "[$n] 변경 없음"
+              return 0
             fi
 
             # 바뀌는 개수(값은 적지 않음). 교체는 actions 가 ["delete","create"] · ["create","delete"] 라 add · destroy 양쪽에 잡힌다.
-            terraform -chdir="$s" show -json tfplan > "$RUNNER_TEMP/plan.json" 2> "$log" || fail "$s" "plan 읽기"
-            add=$(jq '[.resource_changes[]? | select(.change.actions | index("create"))] | length' "$RUNNER_TEMP/plan.json")
-            chg=$(jq '[.resource_changes[]? | select(.change.actions == ["update"])] | length' "$RUNNER_TEMP/plan.json")
-            del=$(jq '[.resource_changes[]? | select(.change.actions | index("delete"))] | length' "$RUNNER_TEMP/plan.json")
+            terraform -chdir="$s" show -json tfplan > "$RUNNER_TEMP/plan-$n.json" 2> "$log" || fail "plan 읽기"
+            local add chg del counts
+            add=$(jq '[.resource_changes[]? | select(.change.actions | index("create"))] | length' "$RUNNER_TEMP/plan-$n.json")
+            chg=$(jq '[.resource_changes[]? | select(.change.actions == ["update"])] | length' "$RUNNER_TEMP/plan-$n.json")
+            del=$(jq '[.resource_changes[]? | select(.change.actions | index("delete"))] | length' "$RUNNER_TEMP/plan-$n.json")
             counts="add $add · change $chg · destroy $del"
-            echo "$counts"
+            echo "[$n] $counts"
 
-            # 수동 실행(아침 켜기)에서 destroy 가 나오면 멈춘다(#41). 의도한 삭제 · 교체는 PR 병합(push)으로 적용한다.
+            # 수동 · 예약 실행(아침 켜기)에서 destroy 가 나오면 멈춘다(#41). 의도한 삭제 · 교체는 PR 병합(push)으로 적용한다.
             if [ "$EVENT" != "push" ] && [ "$del" -gt 0 ]; then
               echo "| \`$s\` | ⛔ 수동 실행에 destroy $del개($counts) — 멈춤. 의도한 변경이면 PR 병합(push)으로 적용 |" >> "$GITHUB_STEP_SUMMARY"
               echo "::error::수동 실행 plan 에 destroy $del개가 있어 $s 에서 멈춥니다. 의도한 삭제 · 교체라면 PR 병합(push)으로 적용합니다."
@@ -235,11 +240,29 @@ jobs:
             fi
 
             # plan 에서 만든 파일을 그대로 적용한다(plan 과 apply 사이에 내용이 바뀌지 않게).
-            terraform -chdir="$s" apply -no-color -lock-timeout=120s tfplan > "$log" 2>&1 || fail "$s" apply
+            terraform -chdir="$s" apply -no-color -lock-timeout=120s tfplan > "$log" 2>&1 || fail apply
             echo "| \`$s\` | ✅ $counts |" >> "$GITHUB_STEP_SUMMARY"
-            echo "적용 완료 — $counts"
-            echo "::endgroup::"
+            echo "[$n] 적용 완료 — $counts"
+          }
+
+          { echo "### terraform apply ($EVENT)"; echo; echo "| 스택 | 결과 |"; echo "| :-- | :-- |"; } >> "$GITHUB_STEP_SUMMARY"
+
+          # 순서: 00 → 10 은 차례로(앞이 실패하면 멈춤). 20-cluster 와 30-data 는 서로 기다리지 않으므로 동시에(#151) —
+          # 30-data 는 10-network 출력만 읽는다(RDS 보안 그룹 출처가 노드 SG 가 아니라 사설 서브넷 대역). 둘 다 끝나야 다음 단계.
+          par=""
+          for s in $STACKS; do
+            case "$s" in
+              envs/dev/20-cluster|envs/dev/30-data) par="$par $s" ;;
+              *) ( run_stack "$s" ) ;;
+            esac
           done
+          if [ -n "$par" ]; then
+            pids=""
+            for s in $par; do ( run_stack "$s" ) & pids="$pids $!"; done
+            failed=0
+            for pid in $pids; do wait "$pid" || failed=1; done
+            [ "$failed" -eq 0 ] || { echo "::error::20-cluster · 30-data 중 실패가 있습니다(위 [이름] 줄 · 요약 표)."; exit 1; }
+          fi
 
       # --- 25-addons(#93, 개발 환경 한정) — 수동 실행(UP)에서만, 00~30 이 끝난 뒤.
       # 실행 중에만 EKS API 를 연다(러너 IP /32 · 적용 역할 임시 액세스 항목) → 25-addons plan · apply → 되돌림(always).
