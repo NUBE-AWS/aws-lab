@@ -74,11 +74,11 @@ variable "platform_namespaces" {
   }
 }
 
-# 1차 NetBox · 2차 GLPI(#148). platform-jobs · kube-system · argocd 는 넣지 않는다(설계 4.4).
+# 1차 NetBox · 2차 GLPI(#148) · 3차 n8n(#167). platform-jobs · kube-system · argocd 는 넣지 않는다(설계 4.4).
 variable "app_namespaces" {
   description = "Destination namespaces of the apps project (design 7.3)."
   type        = list(string)
-  default     = ["netbox", "glpi"]
+  default     = ["netbox", "glpi", "n8n"]
 
   validation {
     condition     = length(setintersection(var.app_namespaces, ["argocd", "kube-system", "platform-jobs", "*"])) == 0

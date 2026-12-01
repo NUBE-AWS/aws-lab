@@ -12,7 +12,7 @@ metadata:
 spec:
   podSelector:
     matchExpressions:
-      - {key: job-name, operator: In, values: [db-account-netbox, db-account-glpi]}
+      - {key: job-name, operator: In, values: [db-account-netbox, db-account-glpi, db-account-n8n]}
   policyTypes: [Egress]
   egress:
     - to:
@@ -20,7 +20,7 @@ spec:
         - ipBlock: {cidr: {{ . | quote }}}
         {{- end }}
       ports:
-        - {protocol: TCP, port: 5432}   # PostgreSQL(NetBox)
+        - {protocol: TCP, port: 5432}   # PostgreSQL(NetBox · n8n)
         - {protocol: TCP, port: 3306}   # MariaDB(GLPI, #148)
     - to:
         - ipBlock: {cidr: 0.0.0.0/0}

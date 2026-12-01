@@ -1,0 +1,89 @@
+# n8n 의 DB 계정 Job(#167, 설계 4.4) — NetBox 의 db-account-netbox.yaml 과 같은 PostgreSQL 네 단계 · 같은 스크립트 · 같은 보안 설정(UID 10001).
+# 바뀌는 것은 계정 · DB 이름(n8n), 앱 비밀(aws-lab/n8n/n8n/db), 다시 정하기 스위치(forceRotateN8n)뿐. 같은 RDS PostgreSQL 인스턴스.
+# 자세한 설명은 db-account-netbox.yaml 머리말.
+{{- $ecr := required "ecrRegistry 가 비어 있습니다(루트 값)" .Values.ecrRegistry }}
+{{- $cli := printf "%s/%s" $ecr .Values.awsCliImage }}
+{{- $pg := printf "%s/%s" $ecr .Values.postgresImage }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-account-n8n
+  namespace: platform-jobs
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      serviceAccountName: db-account
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: work
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: scripts
+          configMap:
+            name: db-account-scripts
+        - name: rds-ca
+          configMap:
+            name: rds-ca
+      initContainers:
+        - name: read-master
+          image: {{ $cli | quote }}
+          securityContext: &sc
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          command: ["/bin/sh", "/scripts/1-read-master.sh"]
+          env:
+            - {name: HOME, value: /work}
+            - {name: MASTER_SECRET_ARN, value: {{ required "dbMasterSecretArn 이 비어 있습니다(루트 값)" .Values.dbMasterSecretArn | quote }}}
+            - {name: AWS_DEFAULT_REGION, value: ap-northeast-2}
+          resources: &res
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          volumeMounts: &mounts
+            - {name: work, mountPath: /work}
+            - {name: scripts, mountPath: /scripts}
+            - {name: rds-ca, mountPath: /etc/rds-ca, readOnly: true}
+        - name: check-account
+          image: {{ $pg | quote }}
+          securityContext: *sc
+          command: ["/bin/sh", "/scripts/2-check-account.sh"]
+          env: &pgenv
+            - {name: HOME, value: /work}
+            - {name: DB_HOST, value: {{ required "dbAddress 가 비어 있습니다(루트 값)" .Values.dbAddress | quote }}}
+            - {name: APP_ROLE, value: n8n}
+            - {name: APP_DB, value: n8n}
+            - {name: FORCE_ROTATE, value: {{ .Values.forceRotateN8n | toString | quote }}}
+            - {name: PGSSLMODE, value: verify-full}
+            - {name: PGSSLROOTCERT, value: /etc/rds-ca/rds-ca-ap-northeast-2.pem}
+          resources: *res
+          volumeMounts: *mounts
+        - name: put-app-secret
+          image: {{ $cli | quote }}
+          securityContext: *sc
+          command: ["/bin/sh", "/scripts/3-put-app-secret.sh"]
+          env:
+            - {name: HOME, value: /work}
+            - {name: APP_SECRET_ID, value: aws-lab/n8n/n8n/db}
+            - {name: AWS_DEFAULT_REGION, value: ap-northeast-2}
+          resources: *res
+          volumeMounts: *mounts
+      containers:
+        - name: apply-account
+          image: {{ $pg | quote }}
+          securityContext: *sc
+          command: ["/bin/sh", "/scripts/4-apply-account.sh"]
+          env: *pgenv
+          resources: *res
+          volumeMounts: *mounts
