@@ -5,6 +5,11 @@
 # - 이미지: 차트 3.10.0 의 기본 레지스트리는 reg.kyverno.io 다(가이드의 ghcr.io 와 다름). global.image.registry 를 두면
 #   모든 구성 요소(훅 Job 포함)의 레지스트리를 덮어쓴다 → ghcr pull-through 캐시 주소. 7개 이미지가 ghcr.io/kyverno/*:v1.20.0 에
 #   있는 것을 확인했다(2026-12-01). 계정 ID 는 Git 에 적지 않고 루트 값 ecrRegistry 로 받는다.
+# - digest 고정(#128 A1): 차트에 digest 키가 없고 모든 헬퍼가 「registry/repository:tag」로 잇는다 → tag 에
+#   「v1.20.0@sha256:<다중 아키텍처 인덱스 digest>」, 8곳(아래 valuesObject). ghcr 업스트림 · ECR 캐시 값 일치 확인(2026-12-01,
+#   readiness-checker 는 삭제 훅에서만 써 캐시에 없음 — 업스트림 값, 필요할 때 캐시가 받는다).
+#   helm test 용 이미지(tests/*, ghcr.io 직접)는 Argo CD 가 실행하지 않아 두지 않는다.
+#   판을 올릴 때: 차트 판 · 8곳의 태그 · digest 를 함께 바꾼다 — 하나라도 남으면 그 구성 요소만 옛 판으로 뜬다.
 # - toleration: 시스템 노드(CriticalAddonsOnly)에서 실행한다(설계 3.3). 구성 요소 · 훅이 global.tolerations 를 따른다.
 # - 실패 처리: forceFailurePolicyIgnore 끔(차트 기본값)을 명시 — 켜면 모든 정책이 Ignore 가 된다. 정책마다 failurePolicy: Fail.
 # - admission 3벌, 노드 사이 차이 1 이하(시스템 노드 2대 → 2 · 1). 복제본 2 이상이면 차트가 PDB 를 만든다.
@@ -51,6 +56,32 @@ spec:
               labelSelector:
                 matchLabels:
                   app.kubernetes.io/component: admission-controller
+          container:
+            image:
+              tag: v1.20.0@sha256:9de49c5416ea536f00a205527197ac048abdf32c5a75d633cd9afff8928f359d   # kyverno
+          initContainer:
+            image:
+              tag: v1.20.0@sha256:339067e083430e0c97007541bef9cfdbac89bee13f7228772c77ae8aead14b8b   # kyvernopre
+        backgroundController:
+          image:
+            tag: v1.20.0@sha256:c72df38320a48fc9de10f9d23d087a117853bb08207b7f60f6d1e8457fb3ddb7     # background-controller
+        cleanupController:
+          image:
+            tag: v1.20.0@sha256:0f9ce0c203561c52499e871a987ff987371f57385fcafe7af1a01dfd6db1feee     # cleanup-controller
+        reportsController:
+          image:
+            tag: v1.20.0@sha256:f54e3cc106fadb1a615d0ec11c42f741f51d3580a5f70dfbe7bd7ec58864ef03     # reports-controller
+        crds:
+          migration:
+            image:
+              tag: v1.20.0@sha256:bd2b8b7c9d550ecf04e0bacaf351adce2f82ce67fd3f291075edcee7f8ab4ab4   # kyverno-cli(동기화 뒤 훅)
+        upgrade:
+          legacyPolicyCheck:
+            image:
+              tag: v1.20.0@sha256:bd2b8b7c9d550ecf04e0bacaf351adce2f82ce67fd3f291075edcee7f8ab4ab4   # kyverno-cli(동기화 전 훅)
+        webhooksCleanup:
+          image:
+            tag: v1.20.0@sha256:6079a30d75fe7ba868a5a7e5dfa71ee92a3a8bae97adcea1c8cfb1009280ee6c     # readiness-checker(삭제 전 훅)
   destination:
     server: https://kubernetes.default.svc
     namespace: kyverno
