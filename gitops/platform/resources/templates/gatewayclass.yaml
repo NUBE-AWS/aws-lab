@@ -1,0 +1,9 @@
+# GatewayClass alb(가이드 16.7 6단계). controllerName 이 gateway.k8s.aws/alb 인 클래스만 AWS Load Balancer Controller 가 처리한다.
+# - 클래스만으로는 ALB 가 생기지 않는다(비용 없음). ALB 는 Gateway 가 만든다 → Gateway · LoadBalancerConfiguration 은
+#   #94(ACM 인증서) 뒤 PR 4b 에서 이 디렉터리에 더한다.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: alb
+spec:
+  controllerName: gateway.k8s.aws/alb

@@ -48,6 +48,12 @@ variable "platform_source_repos" {
   default = [
     "https://github.com/NUBE-AWS/aws-lab",
     "https://kyverno.github.io/kyverno/", # Kyverno 차트 3.10.0 (#98, 가이드 15장)
+    # 가이드 16장(#98 PR 4a) — 컨트롤러 차트와 Gateway API CRD
+    "https://github.com/kubernetes-sigs/gateway-api",  # Gateway API 표준 CRD v1.6.0(git)
+    "https://aws.github.io/eks-charts",                # AWS Load Balancer Controller 3.7.0
+    "https://kubernetes-sigs.github.io/external-dns/", # external-dns 1.24.0
+    "https://charts.external-secrets.io",              # External Secrets 2.15.0
+    "public.ecr.aws/karpenter",                        # Karpenter 1.15.3(OCI, oci:// 없이 — Argo CD 렌더링 확인)
   ]
 
   validation {

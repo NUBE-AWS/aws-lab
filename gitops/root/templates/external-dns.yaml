@@ -1,0 +1,51 @@
+# wave 13 — external-dns(가이드 16.7 3단계, 설계 3.5).
+# - 차트 1.24.0(앱 v0.24.0). HTTPRoute 의 호스트 이름으로 Route 53 aws.nube.it.kr 영역에 레코드를 만든다.
+# - policy: sync — 레코드 삭제는 sync 에서만 일어난다. Gateway · HTTPRoute 를 지우면 레코드도 지워져야 한다(설계 7.3).
+# - sources: gateway-httproute — 호스트 이름은 HTTPRoute 에 있다(차트 기본은 service · ingress).
+# - domainFilters · --aws-zone-type=public: aws.nube.it.kr 공개 영역만. IAM 역할도 같은 범위로 한정돼 있다(#89).
+# - txtOwnerId: 매일 같은 이름으로 다시 만드는 클러스터 이름.
+# - 이미지: registry.k8s.io/external-dns/external-dns → k8s pull-through 캐시. 태그는 차트 기본(v0.24.0).
+# - 이 PR 에는 Gateway · HTTPRoute 가 없어 레코드를 만들지 않는다(Gateway 는 #94 ACM 뒤 PR 4b).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: external-dns
+  namespace: argocd
+  labels:
+    aws-lab/down-stage: "3"
+  annotations:
+    argocd.argoproj.io/sync-wave: "13"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://kubernetes-sigs.github.io/external-dns/
+    chart: external-dns
+    targetRevision: 1.24.0
+    helm:
+      valuesObject:
+        provider:
+          name: aws
+        policy: sync
+        sources:
+          - gateway-httproute
+        domainFilters:
+          - aws.nube.it.kr
+        extraArgs:
+          - --aws-zone-type=public
+        txtOwnerId: {{ required "clusterName 이 비어 있습니다(25-addons 값)" .Values.clusterName | quote }}
+        serviceAccount:
+          name: external-dns
+        image:
+          repository: {{ required "ecrRegistry 가 비어 있습니다(25-addons 값)" .Values.ecrRegistry }}/k8s/external-dns/external-dns
+        tolerations:
+          - key: CriticalAddonsOnly
+            operator: Exists
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
