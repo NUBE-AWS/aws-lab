@@ -55,3 +55,29 @@ variable "snapshot_identifier" {
   type        = string
   default     = null
 }
+
+# --- RDS for MariaDB(GLPI, 설계 6.2, #148) ---
+
+variable "mariadb_identifier" {
+  description = "RDS MariaDB instance identifier (GLPI DB)."
+  type        = string
+  default     = "aws-lab-dev-maria"
+}
+
+variable "mariadb_instance_class" {
+  description = "RDS MariaDB instance class. db.t4g.micro is enough for GLPI with two users (orderable for MariaDB 11.8 in Seoul, 2026-12-01)."
+  type        = string
+  default     = "db.t4g.micro"
+}
+
+variable "mariadb_major_version" {
+  description = "MariaDB major version (design 6.2). The latest minor of this major is picked by a data source."
+  type        = string
+  default     = "11.8"
+}
+
+variable "mariadb_master_username" {
+  description = "MariaDB master user name. The password is managed by RDS in Secrets Manager."
+  type        = string
+  default     = "dbadmin"
+}
