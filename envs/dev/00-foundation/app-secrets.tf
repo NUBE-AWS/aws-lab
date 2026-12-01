@@ -1,4 +1,4 @@
-# 업무 앱의 빈 비밀(설계 4.4 · 10장 카드 「앱별 빈 비밀」, #80). 1차 NetBox 의 2개.
+# 업무 앱의 빈 비밀(설계 4.4 · 10장 카드 「앱별 빈 비밀」, #80). 1차 NetBox 의 2개 + 2차 GLPI 의 DB 1개(#148).
 #
 # - Terraform 은 이름 · 설명(자리)만 만들고 값(버전)은 만들지 않는다. ecr.tf 의 ghcr 비밀과 같은 형식.
 #   값을 Terraform 으로 넣으면 상태 파일에 평문으로 남고, 값을 읽는 자원을 두면 PR plan 이 GetSecretValue 거부(#40)로 실패한다.
@@ -9,7 +9,9 @@
 #   db 는 스냅샷에서 복원한 DB 의 비밀번호와 맞아야 한다).
 # - 삭제 대기(recovery_window_in_days)는 기본 30일(#80 결정) — 실수로 지운 비밀을 되살릴 여유.
 # - 값 넣기: secret-key 는 사람이 한 번(README 「앱 비밀 값 넣기」), db 는 db-account Job(gitops 단계).
-# - 비용: 비밀 하나 월 0.40달러 → 2개 월 0.80달러(만드는 순간부터).
+# - 비용: 비밀 하나 월 0.40달러 → 3개 월 1.20달러(만드는 순간부터).
+# - GLPI(#148): DB 계정 비밀번호만. db-account Job 역할의 권한(rds!db-* 읽기 · aws-lab/*/*/db-?????? 쓰기)이
+#   이미 이 이름과 MariaDB 마스터 비밀을 덮으므로 20-cluster 는 바꾸지 않는다.
 #
 # 암호화는 AWS 관리형 키(aws/secretsmanager) — kms_key_id 를 적지 않는다(#80 결정, 2026-11-30).
 # - 고객 관리 키(CMK)는 키 요금(월 1달러)과 External Secrets · db-account 역할의 KMS 권한이 더 필요하고,
@@ -25,6 +27,10 @@ locals {
     netbox-secret-key = {
       name        = "aws-lab/netbox/netbox/secret-key"
       description = "NetBox (Django) SECRET_KEY. Value is set once by a person, not Terraform."
+    }
+    glpi-db = {
+      name        = "aws-lab/glpi/glpi/db"
+      description = "GLPI DB account password (MariaDB). Value is set by the platform-jobs/db-account Job, not Terraform."
     }
   }
 }

@@ -41,7 +41,12 @@ resource "aws_cognito_user_pool_client" "alb" {
   allowed_oauth_flows                  = ["code"]
   allowed_oauth_scopes                 = ["openid"]
   supported_identity_providers         = ["COGNITO"]
-  callback_urls                        = ["https://netbox.aws.nube.it.kr/oauth2/idpresponse"]
+  # 업무 앱마다 하나 — ALB 가 호스트 이름별로 로그인 뒤 돌아올 주소. 목록에 없는 주소로는 Cognito 가 돌려보내지 않는다.
+  # 와일드카드는 쓰지 않는다(Cognito 가 받지 않고, 받더라도 허용 범위가 넓어짐). GLPI(#148) 추가.
+  callback_urls = [
+    "https://netbox.aws.nube.it.kr/oauth2/idpresponse",
+    "https://glpi.aws.nube.it.kr/oauth2/idpresponse",
+  ]
 
   # 없는 사용자와 틀린 비밀번호를 같은 오류로 돌려준다(사용자 존재 여부를 알려 주지 않음).
   prevent_user_existence_errors = "ENABLED"
