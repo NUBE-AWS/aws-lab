@@ -5,6 +5,8 @@
 # - domainFilters · --aws-zone-type=public: aws.nube.it.kr 공개 영역만. IAM 역할도 같은 범위로 한정돼 있다(#89).
 # - txtOwnerId: 매일 같은 이름으로 다시 만드는 클러스터 이름.
 # - 이미지: registry.k8s.io/external-dns/external-dns → k8s pull-through 캐시. 태그는 차트 기본(v0.24.0).
+# - AWS_REGION: 노드의 IMDS 홉 한도가 1 이라 파드가 IMDS 로 리전을 찾지 못하고, 차트도 리전을 넣지 않는다 → 직접 준다
+#   (karpenter.yaml · LBC 의 region 과 같은 이유). 자격 증명은 Pod Identity 에이전트에서 받으므로 홉과 무관하다.
 # - 이 PR 에는 Gateway · HTTPRoute 가 없어 레코드를 만들지 않는다(Gateway 는 #94 ACM 뒤 PR 4b).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -42,6 +44,9 @@ spec:
         tolerations:
           - key: CriticalAddonsOnly
             operator: Exists
+        env:
+          - name: AWS_REGION
+            value: ap-northeast-2
   destination:
     server: https://kubernetes.default.svc
     namespace: kube-system
