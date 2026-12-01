@@ -32,6 +32,12 @@ metadata:
 spec:
   validationActions: [Deny]
   failurePolicy: Fail
+  # 백그라운드 평가(정책 보고서)를 끈다 — Kyverno 보고서 컨트롤러에 httproutes 읽기 권한이 없어 정책이 「보고 준비 안 됨」
+  # (ready=false)으로 남고, Argo CD 가 platform-resources 를 Degraded 로 봐 루트가 wave 60 에서 멈췄다(2026-12-01, #139 뒤).
+  # 이 정책의 목적은 만들 때 거부(웹훅)라 보고서는 필요 없다 — 라벨 정책(security-tier-*)과 같은 설정.
+  evaluation:
+    background:
+      enabled: false
   matchConstraints:
     resourceRules:
       - apiGroups: ["gateway.networking.k8s.io"]
