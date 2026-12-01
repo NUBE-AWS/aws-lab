@@ -73,7 +73,7 @@ terraform apply
 - 수동 실행은 plan이 통과해도 apply에서 실패할 수 있습니다(예: #59). 실행 요약을 매번 확인합니다.
 - **`DOWN`을 누른 뒤 끝날 때까지 병합하지 않습니다(#86).** `emergency-down`과 병합(push)의 `terraform-apply`는 concurrency 그룹이 달라 서로 기다리지 않습니다. 켜져 있는 스택을 바꾸는 병합이 겹치면 상태 잠금을 두고 겨루거나, 지우는 중인 스택을 다시 맞출 수 있습니다(2026-11-27 #71 병합이 DOWN과 겹침, #74). 끄기 요약이 끝난 것을 보고 병합합니다.
 - **25-addons는 `DOWN`이 먼저 정리합니다(#93, 개발 환경 한정).** 맨 앞에서 25-addons 상태를 읽어 자원이 있으면, 실행 중에만 EKS API를 열고(`.github/scripts/eks-temp-access.sh`) 설계 8.3 1항을 자동으로 한 뒤(`.github/scripts/addons-down.sh`) 25-addons를 destroy합니다. 클러스터가 만든 자원(ALB · EBS · Karpenter EC2)은 클러스터 안 컨트롤러가 지워야 하기 때문입니다.
-  - **하위 Application에는 삭제 단계 라벨 `aws-lab/down-stage`가 있어야 합니다** — `"1"` 업무 앱, `"2"` Gateway · NodePool, `"3"` 컨트롤러. 라벨이 없는 하위 Application이 있으면 순서를 알 수 없으므로 아무것도 지우지 않고 멈춥니다.
+  - **하위 Application에는 삭제 단계 라벨 `aws-lab/down-stage`가 있어야 합니다** — `"1"` 업무 앱, `"2"` Gateway · NodePool, `"3"` 컨트롤러 · `base`(네임스페이스 — 지우면 그 안의 모든 것이 함께 지워지므로 마지막). 라벨이 없는 하위 Application이 있으면 순서를 알 수 없으므로 아무것도 지우지 않고 멈춥니다.
   - 컨트롤러(3단계)를 지우기 전에 클러스터 태그가 붙은 ALB · Karpenter EC2 · EBS가 0개인지 확인하고, 10분을 기다려도 남으면 멈춥니다.
   - 임시 허용은 마지막 단계가 `always()`로 되돌립니다. 운영 단계에서는 이 경로를 지우고 사람이 하는 방식으로 되돌립니다(#93 「되돌리는 조건」).
 
