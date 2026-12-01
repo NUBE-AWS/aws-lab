@@ -41,12 +41,14 @@ resource "aws_db_parameter_group" "mariadb" {
     value = "FILE"
   }
   # 느린 쿼리: 2초 넘는 것만. GLPI 두 사람 규모라 양이 적다.
+  # MariaDB 11 의 이름은 log_slow_query · log_slow_query_time — 옛 이름 slow_query_log · long_query_time 은
+  # RDS 파라미터 그룹에 없어 「Could not find parameter」로 실패한다(2026-12-01 PR #157 적용 실패, describe-db-parameters 로 확인).
   parameter {
-    name  = "slow_query_log"
+    name  = "log_slow_query"
     value = "1"
   }
   parameter {
-    name  = "long_query_time"
+    name  = "log_slow_query_time"
     value = "2"
   }
   # general_log 는 적지 않는다(기본 꺼짐) — 모든 쿼리가 남아 양이 많다. 내보내기 목록에만 있고 쌓이는 것은 없다.
