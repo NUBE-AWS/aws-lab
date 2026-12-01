@@ -1,0 +1,19 @@
+# 루트 Application(templates/n8n.yaml)이 valuesObject 로 덮어쓰는 값. 공개 저장소라 실제 값은 적지 않는다.
+dbAddress: ""
+ecrRegistry: ""
+
+# 캐시 접두어 뒤의 경로 · 판 · digest(설계 6.4 — digest 고정). ghcr.io/n8n-io/n8n 2.49.9(2026-11-30 최신 안정판)의
+# 다중 아키텍처 index, 2026-12-01 조회. Docker Hub · docker.n8n.io 는 캐시가 없어 ghcr 판을 쓴다.
+n8nImage: "ghcr/n8n-io/n8n:2.49.9@sha256:ad0b4e4601b7bdc1bcf21aa19532001536e6db37410854a5bd8558351f08eeea"
+
+# 바깥 주소(ACM *.aws.nube.it.kr · external-dns). 편집기 · 웹훅 주소를 만들 때 쓴다.
+host: n8n.aws.nube.it.kr
+
+# Git 에서 가져와 켤 워크플로(files/workflows/*.json 의 id). import 는 기본 비활성이라 id 마다 publish 한다(#167 조사).
+publishWorkflowIds: ["AwsLabHealth0001"]
+
+secretRefreshInterval: "1m"
+
+# 설계 3.1 의 고정 대역(10-network 와 같은 값 — 대역을 바꾸면 함께 바꾼다).
+publicSubnetCidrs: ["10.40.0.0/24", "10.40.1.0/24", "10.40.2.0/24"]
+dbSubnetCidrs: ["10.40.100.0/24", "10.40.101.0/24", "10.40.102.0/24"]

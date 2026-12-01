@@ -36,3 +36,22 @@ spec:
         {{- end }}
       ports:
         - {protocol: TCP, port: 3306}
+---
+# n8n → GLPI 80(#167): n8n 의 상태 확인 워크플로가 부른다. 받는 쪽도 열어야 한다(네임스페이스 기본 거부가 양쪽을 막음).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: glpi-from-n8n
+  namespace: glpi
+spec:
+  podSelector:
+    matchLabels: {app: glpi}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: n8n}
+          podSelector:
+            matchLabels: {app: n8n}
+      ports:
+        - {protocol: TCP, port: 80}

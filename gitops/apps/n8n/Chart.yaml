@@ -1,0 +1,6 @@
+apiVersion: v2
+name: n8n
+description: n8n (3rd business app) — workflow automation on RDS PostgreSQL over TLS, workflows imported from Git at every start (#167)
+type: application
+version: 0.1.0
+appVersion: "2.49.9"

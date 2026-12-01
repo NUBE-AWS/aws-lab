@@ -1,0 +1,81 @@
+{
+  "id": "AwsLabHealth0001",
+  "name": "내부 앱 상태 확인 (GLPI · NetBox)",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "6f0c2a8e-1b7d-4a51-9a3e-0c1d2e3f4a01",
+      "name": "15분마다",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "url": "http://glpi.glpi.svc/pics/favicon.ico",
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "id": "6f0c2a8e-1b7d-4a51-9a3e-0c1d2e3f4a02",
+      "name": "GLPI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [260, -100]
+    },
+    {
+      "parameters": {
+        "url": "http://netbox.netbox.svc:8080/login/",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Host",
+              "value": "netbox.aws.nube.it.kr"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "id": "6f0c2a8e-1b7d-4a51-9a3e-0c1d2e3f4a03",
+      "name": "NetBox",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [260, 100]
+    }
+  ],
+  "connections": {
+    "15분마다": {
+      "main": [
+        [
+          {
+            "node": "GLPI",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "NetBox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

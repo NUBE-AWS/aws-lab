@@ -1,0 +1,40 @@
+# n8n 경로(#167, 설계 3.4 · 3.7 · 4.3) — n8n.aws.nube.it.kr → Service n8n:5678. NetBox · GLPI 와 같은 모양.
+# - 모든 규칙이 로그인 설정(cognito-login, #168)을 가리킨다 — 웹훅도 Cognito 뒤(바깥 서비스가 부르는 웹훅은 범위 밖, #167 결정 3).
+# - 편집기는 WebSocket(push)을 쓴다 — ALB 는 WebSocket 을 그대로 넘긴다. 복제본 1 이라 고정 세션은 필요 없다.
+#
+# TargetGroupConfiguration(n8n): 대상 유형 ip, 상태 검사 /healthz(n8n 의 인증 없는 상태 확인, 200).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: n8n
+  namespace: n8n
+spec:
+  parentRefs:
+    - name: public
+      namespace: gateway
+      sectionName: https
+  hostnames:
+    - {{ .Values.host }}
+  rules:
+    - filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.k8s.aws
+            kind: ListenerRuleConfiguration
+            name: cognito-login
+      backendRefs:
+        - name: n8n
+          port: 5678
+---
+apiVersion: gateway.k8s.aws/v1
+kind: TargetGroupConfiguration
+metadata:
+  name: n8n
+  namespace: n8n
+spec:
+  targetReference:
+    name: n8n
+  defaultConfiguration:
+    targetType: ip
+    healthCheckConfig:
+      healthCheckPath: /healthz
