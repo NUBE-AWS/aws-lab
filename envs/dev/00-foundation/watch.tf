@@ -121,6 +121,15 @@ locals {
       "detail-type" = ["AWS API Call via CloudTrail"]
       detail        = { eventName = ["ScheduleKeyDeletion", "DisableKey"] }
     }
+    # 분석기를 지우거나 보관 규칙 · 결과 상태를 바꾸면 외부 접근 결과가 조용히 사라진다(access-analyzer.tf, #87).
+    # 막지 않고 알린다 — CI 도 보관 규칙을 만들고 고치므로 거부(#40)하면 사람 apply 가 된다.
+    access-analyzer-change = {
+      source        = ["aws.access-analyzer"]
+      "detail-type" = ["AWS API Call via CloudTrail"]
+      detail = {
+        eventName = ["DeleteAnalyzer", "CreateArchiveRule", "UpdateArchiveRule", "DeleteArchiveRule", "ApplyArchiveRule", "UpdateFindings"]
+      }
+    }
   }
 }
 
@@ -258,6 +267,7 @@ data "aws_iam_policy_document" "eventbridge_sns_assume" {
         [for r in aws_cloudwatch_event_rule.received : r.arn],
         [for r in aws_cloudwatch_event_rule.seoul : r.arn],
         [aws_cloudwatch_event_rule.guardduty_finding.arn],
+        [aws_cloudwatch_event_rule.access_analyzer_finding.arn], # access-analyzer.tf(#87)
       )
     }
     condition {

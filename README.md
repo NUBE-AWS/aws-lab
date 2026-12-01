@@ -167,9 +167,29 @@ Remove-Item $f
 | `cloudtrail-stop-delete` · `log-bucket-policy` | CloudTrail 중지 · 삭제 · 설정 변경, 로그 버킷 정책 · 수명 주기 · 버전 관리 변경 |
 | `guardduty-disable` · `kms-key-disable` | GuardDuty 탐지기 변경 · 삭제, KMS 키 비활성화 · 삭제 예약 |
 | `guardduty-finding` | GuardDuty 결과(Medium 이상) |
+| `access-analyzer-finding` | Access Analyzer 외부 접근 결과(상태 ACTIVE) — 계정 밖에서 접근할 수 있는 자원이 생김(#87) |
+| `access-analyzer-change` | 분석기 삭제, 보관 규칙 만들기 · 고치기 · 지우기 · 적용, 결과 상태 바꾸기 |
 
 - 본인이나 동료가 한 작업이면(예: 사람 apply로 `ci-deny.tf` 변경) 넘어갑니다. 아무도 하지 않은 작업이면 CloudTrail 이벤트 기록에서 주체 · 시각 · 원본 IP를 보고 이슈로 남깁니다.
 - `guardduty-disable`은 기능을 켜는 호출에도, `kms-key-disable`은 계정의 모든 키에도 맞습니다.
+
+### Access Analyzer 결과 메일이 오면 (#87)
+
+`00-foundation/access-analyzer.tf`의 외부 접근 분석기(형식 `ACCOUNT`, 서울, 무료)가 낸 결과입니다. 메일의 `resource`(자원) · `principal`(누가) · `action`(무엇을) · `isPublic`을 봅니다.
+
+- **의도한 접근**(예: 새로 만든 역할이 일부러 외부를 신뢰)이면 `access-analyzer.tf`에 보관 규칙을 더하는 PR을 올립니다. 이유를 주석으로 적습니다.
+- **의도하지 않은 접근**이면 그 자원의 정책을 고치는 PR을 올립니다. 고친 뒤 결과는 자동으로 「해결(RESOLVED)」이 됩니다.
+- GitHub Actions OIDC 역할 3개(plan · apply · nightly)는 보관 규칙 `github-actions-oidc-roles`로 미리 보관합니다. 보관 규칙은 **새 결과에만** 적용되므로, 처음 적용 때 이미 생긴 결과는 한 번 손으로 적용합니다.
+
+```bash
+aws accessanalyzer apply-archive-rule --region ap-northeast-2 \
+  --analyzer-arn "$(aws accessanalyzer get-analyzer --region ap-northeast-2 --analyzer-name aws-lab-external-access --query analyzer.arn --output text)" \
+  --rule-name github-actions-oidc-roles
+# 남은 ACTIVE 결과 확인
+aws accessanalyzer list-findings-v2 --region ap-northeast-2 \
+  --analyzer-arn "$(aws accessanalyzer get-analyzer --region ap-northeast-2 --analyzer-name aws-lab-external-access --query analyzer.arn --output text)" \
+  --filter '{"status":{"eq":["ACTIVE"]}}' --query 'findings[].[resourceType,resource]' --output table
+```
 
 ## ECR 캐시 저장소 정리 (#27)
 
