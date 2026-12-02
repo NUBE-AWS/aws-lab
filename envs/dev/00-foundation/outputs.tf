@@ -72,3 +72,8 @@ output "app_secret_names" {
   description = "업무 앱 빈 비밀 이름(app-secrets.tf, #80) — ExternalSecret 의 key · db-account Job 의 대상. 값은 Terraform 밖"
   value       = { for k, s in aws_secretsmanager_secret.app : k => s.name }
 }
+
+output "alarm_graphs_topic_arn" {
+  description = "경보 그래프 SNS 주제(#209) — CloudWatch 경보가 aws-lab-alerts 와 함께 보낸다(Chatbot → Slack 그래프). 30-data 가 읽는다"
+  value       = aws_sns_topic.alarm_graphs.arn
+}
