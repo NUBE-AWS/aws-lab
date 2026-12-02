@@ -8,6 +8,13 @@ metadata:
 data:
   health-check.json: |
     {{- .Files.Get "files/workflows/health-check.json" | nindent 4 }}
+  # 팀 AI 채팅(Chat Trigger 「Hosted Chat」 → AI Agent → Claude, 사람별 대화 기억). 주소: https://<host>/webhook/<webhookId>/chat
+  # - n8n 쪽 인증은 None — n8n 주소 전체가 ALB 의 Cognito 로그인 뒤에 있어 팀원만 닿는다(Cognito 사용자가 있어야 함).
+  # - allowedOrigins 는 바깥 주소(values host 와 같아야 함 — JSON 이라 값으로 넣지 못해 직접 적음).
+  # - 도구 없음: 내부 시스템(GLPI · NetBox · AWS)을 조회 · 변경하지 못한다. 대화는 메모리(최근 10턴)에만 — 재시작 · DOWN 에 사라진다.
+  # - 요금: 메시지마다 Anthropic API(경보 요약 Lambda 와 같은 키 · 같은 월 한도). 응답 상한 1024 토큰.
+  team-chat.json: |
+    {{- .Files.Get "files/workflows/team-chat.json" | nindent 4 }}
   # 수동 실행 전용(트리거가 「수동」이라 publish 하지 않음 — 누를 때만 API 요금).
   claude-test.json: |
     {{- .Files.Get "files/workflows/claude-test.json" | nindent 4 }}

@@ -10,7 +10,8 @@ n8nImage: "ghcr/n8n-io/n8n:2.49.9@sha256:ad0b4e4601b7bdc1bcf21aa19532001536e6db3
 host: n8n.aws.nube.it.kr
 
 # Git 에서 가져와 켤 워크플로(files/workflows/*.json 의 id). import 는 기본 비활성이라 id 마다 publish 한다(#167 조사).
-publishWorkflowIds: ["AwsLabHealth0001"]
+# - AwsLabChat0001: 팀 AI 채팅(files/workflows/team-chat.json) — 채팅 화면은 워크플로가 켜져 있어야 열린다.
+publishWorkflowIds: ["AwsLabHealth0001", "AwsLabChat0001"]
 
 secretRefreshInterval: "1m"
 
