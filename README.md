@@ -150,6 +150,7 @@ CI 역할에는 명시적 거부가 붙어 있습니다(`00-foundation/ci-deny.t
 | `aws-lab/n8n/n8n/db` | `platform-jobs/db-account` Job(gitops 단계) — 사람이 넣지 않음 |
 | `aws-lab/n8n/n8n/encryption-key` | 사람이 **한 번**, **다시 넣지 않음**(아래 「n8n 비밀」) — 저장된 자격 증명을 암호화하는 키 |
 | `aws-lab/n8n/n8n/owner` | 사람이 한 번(바꿀 수 있음, 아래 「n8n 비밀」) — 소유자 이메일 + bcrypt 해시(JSON) |
+| `aws-lab/n8n/n8n/anthropic-api-key` | 사람이 한 번(바꿀 수 있음, 아래 「n8n 비밀」) — Claude API 키. n8n · 경보 요약 Lambda(#173)가 함께 씀 |
 
 `secret-key` 넣기 — 무작위 값을 임시 파일로만 다뤄 화면 · 명령 기록에 남기지 않습니다:
 
@@ -213,6 +214,21 @@ Remove-Item $f; Remove-Item Env:OWNER_EMAIL, Env:WSLENV
 - WSL이 없으면 Python이 있는 다른 환경에서 같은 코드(`pip install bcrypt`)를 쓰거나, `htpasswd -nBC 12 ""`(입력을 묻는 방식, 출력 앞의 `:`는 지움)로 해시를 만든 뒤 JSON을 직접 구성합니다. 비밀번호를 명령줄 인자로 넘기지 않습니다.
 - 바꾸고 싶으면 다시 넣어도 됩니다 — 다음 n8n 기동 때 적용됩니다.
 - 들어갔는지 확인(값을 읽지 않음): `aws secretsmanager describe-secret --secret-id aws-lab/n8n/n8n/owner --query "length(VersionIdsToStages)"` → `1` 이상
+
+**`anthropic-api-key`** — Anthropic 콘솔에서 발급한 Claude API 키입니다(#167 결정). n8n이 기동할 때 자격 증명으로 가져오고, 경보 요약 Lambda(#173)도 읽습니다. 비어 있으면 n8n은 뜨고 Claude 자격 증명만 건너뜁니다. 키는 화면 · 명령 기록에 남기지 않습니다:
+
+```powershell
+$s = Read-Host "Anthropic API 키" -AsSecureString          # 붙여 넣어도 화면에 보이지 않음
+$f = New-TemporaryFile
+[Net.NetworkCredential]::new('', $s).Password | Set-Content -NoNewline -Encoding ascii $f
+aws secretsmanager put-secret-value --secret-id aws-lab/n8n/n8n/anthropic-api-key --secret-string "file://$f" --query VersionId --output text
+Remove-Item $f; Remove-Variable s
+```
+
+- **요금은 AWS 크레딧이 아니라 Anthropic 계정으로 청구됩니다.** Anthropic 콘솔에서 월 사용 한도를 먼저 걸어 둡니다.
+- 이 용도 전용 키를 새로 발급합니다(다른 곳에서 쓰는 키를 재사용하지 않음) — 새면 이 키만 폐기하면 됩니다.
+- 바꾸고 싶으면(유출 · 교체) Anthropic 콘솔에서 옛 키를 폐기한 뒤 새 값을 다시 넣습니다 — n8n은 다음 기동, Lambda는 다음 호출부터 적용됩니다.
+- 들어갔는지 확인(값을 읽지 않음): `aws secretsmanager describe-secret --secret-id aws-lab/n8n/n8n/anthropic-api-key --query "length(VersionIdsToStages)"` → `1` 이상
 
 ## 야간 점검 이슈가 오면
 
