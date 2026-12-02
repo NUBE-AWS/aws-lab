@@ -5,6 +5,8 @@
 #   (apps/glpi · apps/netbox 의 *-from-n8n). 이 정책 밖의 내부 앱 · 인터넷은 막힌다.
 # - 인터넷은 열지 않는다 — n8n 자체 텔레메트리 · 버전 알림 · 템플릿 · 커뮤니티 노드 · 라이선스 갱신은 환경 변수로 끔(templates/n8n.yaml).
 #   워크플로가 바깥 API 를 불러야 하면 그 대상만 PR 로 더한다.
+# - 바깥 대상 1: Claude API(#167 결정 A안) — Anthropic API 대역(values anthropicApiCidrs)의 443 만. NAT 를 거쳐 나간다.
+#   이름(api.anthropic.com)이 아니라 대역으로 막으므로, 이 대역 안의 다른 Anthropic 주소도 열린다(받아들인 범위).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -52,3 +54,9 @@ spec:
             matchLabels: {app: netbox}
       ports:
         - {protocol: TCP, port: 8080}
+    - to:
+        {{- range .Values.anthropicApiCidrs }}
+        - ipBlock: {cidr: {{ . | quote }}}
+        {{- end }}
+      ports:
+        - {protocol: TCP, port: 443}

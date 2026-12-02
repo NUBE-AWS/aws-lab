@@ -14,6 +14,14 @@ publishWorkflowIds: ["AwsLabHealth0001"]
 
 secretRefreshInterval: "1m"
 
+# Claude API(#167 결정 A안) — 자격 증명 id · 이름(워크플로 JSON 이 이 id 로 찾는다)과 바깥으로 여는 대역.
+# - anthropicApiCidrs: Anthropic 이 공개한 API 들어오는 주소(IPv4, docs 「IP addresses」, 2026-12-01 확인). 이 VPC 는 IPv4 만이라
+#   IPv6 대역(2607:6bc0::/48)은 넣지 않는다. Anthropic 이 대역을 바꾸면 여기도 바꾼다 — 막히면 n8n 에서 연결 시간 초과로 보인다.
+anthropicCredential:
+  id: AwsLabAnthropic1
+  name: Anthropic (aws-lab)
+anthropicApiCidrs: ["160.79.104.0/23", "153.61.224.0/22"]
+
 # 설계 3.1 의 고정 대역(10-network 와 같은 값 — 대역을 바꾸면 함께 바꾼다).
 publicSubnetCidrs: ["10.40.0.0/24", "10.40.1.0/24", "10.40.2.0/24"]
 dbSubnetCidrs: ["10.40.100.0/24", "10.40.101.0/24", "10.40.102.0/24"]

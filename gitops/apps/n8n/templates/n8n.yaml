@@ -42,6 +42,12 @@ spec:
         {{- include "n8n.podSecurityContext" . | nindent 8 }}
       initContainers:
         # Git 의 워크플로를 DB 에 넣고 켠다. CLI 도 먼저 DB 이전 작업을 하므로 첫 기동의 DB 준비를 겸한다.
+        # Claude 자격 증명(#167): Secret n8n-anthropic 이 있으면(키 값이 들어 있으면) 자격 증명 「Anthropic (aws-lab)」을 만든다.
+        # - 키는 명령 인자 · 환경 변수 · 로그에 두지 않는다: node 가 파일에서 읽어 메모리 전용 emptyDir(cred)에 JSON 을 쓰고,
+        #   import:credentials 가 n8n 암호화 키로 암호화해 DB 에 넣은 뒤(소스 확인: data 가 객체면 encryptV2) 파일을 지운다.
+        #   cred 볼륨은 이 컨테이너에만 붙는다.
+        # - id 고정 — 워크플로(files/workflows/claude-test.json)가 이 id 로 자격 증명을 찾는다. 같은 id 면 다시 넣을 때 덮어쓴다.
+        # - 키가 없거나 넣기가 실패해도 n8n 기동은 막지 않는다(Claude 는 선택 기능) — 경고만 남긴다.
         - name: import-workflows
           image: {{ $img | quote }}
           securityContext:
@@ -54,15 +60,34 @@ spec:
               {{- range .Values.publishWorkflowIds }}
               n8n publish:workflow --id={{ . }}
               {{- end }}
+              if [ -s /run/secrets/anthropic/api_key ]; then
+                node -e '
+                  const fs = require("fs");
+                  const key = fs.readFileSync("/run/secrets/anthropic/api_key", "utf8").trim();
+                  fs.writeFileSync("/cred/anthropic.json", JSON.stringify([{
+                    id: {{ .Values.anthropicCredential.id | quote }}, name: {{ .Values.anthropicCredential.name | quote }},
+                    type: "anthropicApi", data: {apiKey: key, url: "https://api.anthropic.com"}
+                  }]), {mode: 0o600});'
+                if n8n import:credentials --input=/cred/anthropic.json; then
+                  echo "Claude 자격 증명 넣음"
+                else
+                  echo "경고: Claude 자격 증명 넣기 실패 — n8n 은 그대로 기동"
+                fi
+                rm -f /cred/anthropic.json
+              else
+                echo "Claude API 키 없음 — 자격 증명 건너뜀"
+              fi
           env:
             {{- include "n8n.env" . | nindent 12 }}
-          volumeMounts: &mounts
+          volumeMounts:
             - {name: home, mountPath: /home/node/.n8n}
-            - {name: cache, mountPath: /home/node/.cache}   # start 가 편집기 정적 자산을 여기에 만든다(읽기 전용 루트 — 2026-12-01 첫 기동 ENOENT)
+            - {name: cache, mountPath: /home/node/.cache}
             - {name: tmp, mountPath: /tmp}
             - {name: secrets, mountPath: /run/secrets/n8n, readOnly: true}
             - {name: rds-ca, mountPath: /etc/rds-ca, readOnly: true}
             - {name: workflows, mountPath: /workflows, readOnly: true}
+            - {name: anthropic, mountPath: /run/secrets/anthropic, readOnly: true}
+            - {name: cred, mountPath: /cred}
           resources: &res
             requests: {cpu: 250m, memory: 512Mi}
             limits: {memory: 1Gi}
@@ -81,7 +106,13 @@ spec:
             - {name: N8N_EDITOR_BASE_URL, value: "https://{{ .Values.host }}/"}
             - {name: N8N_WEBHOOK_URL, value: "https://{{ .Values.host }}/"}
             - {name: N8N_PROXY_HOPS, value: "1"}
-          volumeMounts: *mounts
+          volumeMounts:
+            - {name: home, mountPath: /home/node/.n8n}
+            - {name: cache, mountPath: /home/node/.cache}   # start 가 편집기 정적 자산을 여기에 만든다(읽기 전용 루트 — 2026-12-01 첫 기동 ENOENT)
+            - {name: tmp, mountPath: /tmp}
+            - {name: secrets, mountPath: /run/secrets/n8n, readOnly: true}
+            - {name: rds-ca, mountPath: /etc/rds-ca, readOnly: true}
+            - {name: workflows, mountPath: /workflows, readOnly: true}
           startupProbe:
             httpGet: {path: /healthz, port: http}
             periodSeconds: 10
@@ -101,6 +132,13 @@ spec:
           configMap: {name: rds-ca}
         - name: workflows
           configMap: {name: n8n-workflows}
+        # Claude API 키 — 값이 없어 Secret 이 아직 없어도 파드가 뜨도록 optional.
+        - name: anthropic
+          secret:
+            secretName: n8n-anthropic
+            optional: true
+        - name: cred
+          emptyDir: {medium: Memory, sizeLimit: 1Mi}
 ---
 apiVersion: v1
 kind: Service
