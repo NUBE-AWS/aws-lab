@@ -1,0 +1,78 @@
+# 관측 애드온 amazon-cloudwatch-observability(Container Insights, #189, 설계 3.2 · 8.1)
+#
+# - 스위치 var.enable_cloudwatch_observability(기본 false). 꺼져 있으면 애드온 · 역할을 만들지 않는다 → 지금 동작은 그대로.
+#   켜는 방법 · 하루 켜서 비용 보기는 #189(설계 8.1: 「수집 비용을 첫날 청구로 확인한 뒤 켤지 정한다」).
+# - 하는 일: 노드마다 CloudWatch 에이전트(노드 · 파드 · 컨테이너 지표) + Fluent Bit(컨테이너 stdout/stderr → CloudWatch Logs).
+# - 로그 그룹은 00-foundation(container-insights-logs.tf, 상시, 보존 7일)이 미리 만든다 — 이 스택에 두면 매일 DOWN 에 지워져
+#   「DOWN 뒤에도 남는다」는 목적이 사라지고, 애드온에 맡기면 보존 무기한이 된다(#112 와 같은 이유).
+# - 권한: 노드 역할이 아니라 에이전트 ServiceAccount(amazon-cloudwatch/cloudwatch-agent)에만 Pod Identity 로
+#   CloudWatchAgentServerPolicy(AWS 관리형 — 지표 · 로그 쓰기, EC2 · 태그 읽기). 신뢰 정책은 ebs-csi.tf 와 같은 방식.
+# - Application Signals 는 끈다: 켜져 있으면(기본값 true, v8.0.1 설정 스키마 2026-12-02 조회) 웹훅이 업무 파드에
+#   계측용 init 컨테이너를 끼워 넣는다 — 레지스트리 정책(allowed-registries) · 읽기 전용 루트 · PSA 와 부딪히고 이 프로젝트에 필요 없다.
+# - 정책 예외: amazon-cloudwatch 네임스페이스는 이미 security-tier 예외 목록에 있다(gitops/policies). PSA 라벨은 붙이지 않는다 —
+#   수집기가 hostPath(노드 로그 · /proc)를 써서 restricted 를 통과하지 못한다(kube-system 과 같은 이유).
+#   확인 필요(켜는 날): 애드온 이미지가 레지스트리 정책의 EKS 애드온 레지스트리(602401143452) 안에 있는지 — 아니면 파드가 거부된다.
+# - 테인트: tolerations 기본값이 모든 테인트를 견딘다(설정 스키마 기본 [{key:"", operator:Exists}]) → 시스템 노드에도 뜬다. 적지 않는다.
+
+locals {
+  cwo_namespace       = "amazon-cloudwatch"
+  cwo_service_account = "cloudwatch-agent"
+
+  # main.tf 의 addons 에 합쳐진다. 꺼져 있으면 빈 맵.
+  cwo_addon = var.enable_cloudwatch_observability ? {
+    amazon-cloudwatch-observability = {
+      addon_version = var.addon_versions["amazon-cloudwatch-observability"]
+      configuration_values = jsonencode({
+        applicationSignals = { enabled = false }
+      })
+      pod_identity_association = [{
+        role_arn        = aws_iam_role.cwo[0].arn
+        service_account = local.cwo_service_account
+      }]
+    }
+  } : {}
+}
+
+data "aws_iam_policy_document" "cwo_trust" {
+  statement {
+    sid     = "PodIdentity"
+    effect  = "Allow"
+    actions = ["sts:AssumeRole", "sts:TagSession"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["pods.eks.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/eks-cluster-name"
+      values   = [var.cluster_name]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/kubernetes-namespace"
+      values   = [local.cwo_namespace]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/kubernetes-service-account"
+      values   = [local.cwo_service_account]
+    }
+  }
+}
+
+resource "aws_iam_role" "cwo" {
+  count = var.enable_cloudwatch_observability ? 1 : 0
+
+  name               = "${var.cluster_name}-cloudwatch-agent"
+  description        = "CloudWatch agent / Fluent Bit (Pod Identity, amazon-cloudwatch/cloudwatch-agent only, #189)"
+  assume_role_policy = data.aws_iam_policy_document.cwo_trust.json
+}
+
+resource "aws_iam_role_policy_attachment" "cwo" {
+  count = var.enable_cloudwatch_observability ? 1 : 0
+
+  role       = aws_iam_role.cwo[0].name
+  policy_arn = "arn:${data.aws_partition.current.partition}:iam::aws:policy/CloudWatchAgentServerPolicy"
+}
