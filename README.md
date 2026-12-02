@@ -200,8 +200,10 @@ Remove-Item $f; Remove-Variable s
 | 키 | 받는 경보 |
 | :-- | :-- |
 | `security` | CloudTrail API 호출 · 콘솔 로그인 · GuardDuty · Access Analyzer · ECR 이미지 스캔 |
-| `cost` | AWS Budgets |
-| `ops` | CloudWatch 경보(RDS · Lambda 오류), 허용 목록 밖의 알 수 없는 경보, 그리고 키가 없거나 빈 주제 전부 |
+| `cost` | AWS Budgets · 야간 점검 남은 과금 자원(#203) |
+| `ops` | CloudWatch 경보(RDS · Lambda 오류) · CI 실패(UP · DOWN · apply · 야간 점검) · RDS 이벤트 · AWS Health(#203), 허용 목록 밖의 알 수 없는 경보, 그리고 키가 없거나 빈 주제 전부 |
+
+- CI 실패 · 야간 점검 경보에는 실행 기록 · 이슈 링크가 붙습니다(이 저장소 주소 형식일 때만, Claude 에는 보내지 않음). 보내는 쪽(워크플로 · 규칙)은 #203 의 다음 PR에서 더합니다 — 그 전에는 이 종류가 오지 않습니다.
 
 - 요약이 실패한 경보도 원래 주제 채널로 갑니다(보안 경보는 요약이 안 돼도 보안 채널에서 봐야 하므로).
 - `ops`가 없고 해당 주제도 없으면 Slack만 건너뜁니다. 메일은 주제와 관계없이 그룹 메일 하나로 갑니다.
