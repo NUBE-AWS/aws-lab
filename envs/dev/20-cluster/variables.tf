@@ -68,3 +68,10 @@ variable "enable_cloudwatch_observability" {
   # 2026-12-02 「하루 켜서 비용 보기」(#189) — 다음 날 Cost Explorer 로 CloudWatch 청구를 보고 계속 켤지 정한다. 끄려면 false 로 되돌리는 PR.
   default = true
 }
+
+# 네트워크 정책 판정 기록 스위치(#102 18.2, 설계 「거부가 남는 곳」) — vpc-cni.tf
+variable "enable_policy_event_logs" {
+  description = "VPC CNI 네트워크 정책 판정 기록(nodeAgent.enablePolicyEventLogs)을 켜고 CloudWatch Logs(/aws/eks/<클러스터>/cluster)로 보낼지(#102). 양에 비례해 요금이 나가므로 거부 시험하는 날만 켠다"
+  type        = bool
+  default     = false
+}
