@@ -109,6 +109,43 @@ spec:
       enableServiceLinks: false   # 위 netbox 와 같은 이유(REDIS_PORT 충돌)
       securityContext:
         {{- include "netbox.podSecurityContext" . | nindent 8 }}
+      # 마이그레이션 끝날 때까지 기다리기 — 매일 새 DB 라 netbox 본체가 마이그레이션을 하는 동안 worker 가 먼저 떠서
+      # 「column core_job.execution_time does not exist」로 6번 재시작했다(2026-12-02 UP, #102). 동작 영향은 없지만 재시작 기록이
+      # 남아 이상과 구분하기 어렵다. 적용 안 된 마이그레이션이 있으면 migrate --check 가 1 로 끝난다(Django) → 0 이 될 때까지 기다린다.
+      # - 마이그레이션은 netbox 본체만 한다(이 컨테이너는 확인만, DB 를 바꾸지 않음).
+      # - 60번(약 10분 넘게) 넘으면 실패로 끝낸다 → 파드가 다시 시작해 처음부터 기다린다(무한 대기 대신 상태에 드러나게).
+      # - 메모리: Django 를 한 번 띄우는 만큼만 쓴다. worker 컨테이너와 같은 한도를 따로 갖는다(initContainer 는 먼저 끝나므로
+      #   파드 요청은 둘 중 큰 값 — worker 와 같으니 늘지 않음). 돌고 있는 worker 안에서 exec 로 같은 명령을 돌리면
+      #   rqworker 와 합쳐 512Mi 를 넘어 OOMKilled 된다(2026-12-02 확인) — 확인은 netbox 파드에서 한다.
+      initContainers:
+        - name: wait-migrations
+          image: {{ $img | quote }}
+          securityContext:
+            {{- include "netbox.containerSecurityContext" . | nindent 12 }}
+          command:
+            - sh
+            - -c
+            - |
+              i=0
+              until /opt/netbox/venv/bin/python /opt/netbox/netbox/manage.py migrate --check > /tmp/check.out 2>&1; do
+                i=$((i + 1))
+                if [ "$i" -ge 60 ]; then
+                  echo "마이그레이션이 끝나지 않음(60번 확인) — 마지막 출력:"; tail -5 /tmp/check.out; exit 1
+                fi
+                echo "netbox 마이그레이션 기다림 ($i)"
+                sleep 10
+              done
+              echo "마이그레이션 완료 — worker 시작"
+          env:
+            {{- include "netbox.env" . | nindent 12 }}
+          volumeMounts:
+            - {name: secrets, mountPath: /run/secrets, readOnly: true}
+            - {name: rds-ca, mountPath: /etc/rds-ca, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+            - {name: netbox-config, mountPath: /etc/netbox/config/isolated.py, subPath: isolated.py, readOnly: true}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 512Mi}
       containers:
         - name: worker
           image: {{ $img | quote }}
