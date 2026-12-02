@@ -1,5 +1,5 @@
 # GLPI 네트워크 정책(#148, 설계 5.1 · 5.6) — 기본 거부(base) 위에서 두 흐름만 연다.
-# - ALB → GLPI 80: 공개 서브넷 대역에서(IP 대상).
+# - ALB → GLPI 8080(2026-12-02 80 에서 옮김): 공개 서브넷 대역에서(IP 대상).
 # - GLPI → RDS MariaDB 3306: DB 서브넷 대역.
 # - 그 밖의 바깥 연결(마켓플레이스 · 새 버전 확인 · 텔레메트리)은 열지 않는다 — 마켓플레이스는 GLPI_MARKETPLACE_ENABLE=0 으로 끄고,
 #   나머지는 기본 꺼짐이거나 버튼을 누를 때만 나간다(#148 조사). DNS 는 관리자 계층이 연다. kubelet 프로브는 항상 허용.
@@ -18,7 +18,7 @@ spec:
         - ipBlock: {cidr: {{ . | quote }}}
         {{- end }}
       ports:
-        - {protocol: TCP, port: 80}
+        - {protocol: TCP, port: 8080}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -37,7 +37,7 @@ spec:
       ports:
         - {protocol: TCP, port: 3306}
 ---
-# n8n → GLPI 80(#167): n8n 의 상태 확인 워크플로가 부른다. 받는 쪽도 열어야 한다(네임스페이스 기본 거부가 양쪽을 막음).
+# n8n → GLPI 8080(#167): n8n 의 상태 확인 워크플로가 부른다. 받는 쪽도 열어야 한다(네임스페이스 기본 거부가 양쪽을 막음).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -54,4 +54,4 @@ spec:
           podSelector:
             matchLabels: {app: n8n}
       ports:
-        - {protocol: TCP, port: 80}
+        - {protocol: TCP, port: 8080}

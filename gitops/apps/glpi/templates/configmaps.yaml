@@ -2,6 +2,7 @@
 # - start.sh: 기본 계정 정리 뒤 supervisord 실행(templates/glpi.yaml 의 args)
 # - supervisord.conf: pidfile 을 /tmp 로(읽기 전용 루트)
 # - zzz-aws-lab.ini: 세션 쿠키 SameSite=Lax · Secure
+# - apache-ports.conf · apache-site.conf: Apache 를 8080 에서(노드 보안 그룹이 노드 ↔ 노드 1025 이상만 허용)
 # - local_define.php: ALB(공개 서브넷)를 믿을 프록시로 — 대역은 values.yaml 의 publicSubnetCidrs
 apiVersion: v1
 kind: ConfigMap
@@ -15,6 +16,10 @@ data:
     {{- .Files.Get "files/supervisord.conf" | nindent 4 }}
   zzz-aws-lab.ini: |
     {{- .Files.Get "files/zzz-aws-lab.ini" | nindent 4 }}
+  apache-ports.conf: |
+    {{- .Files.Get "files/apache-ports.conf" | nindent 4 }}
+  apache-site.conf: |
+    {{- .Files.Get "files/apache-site.conf" | nindent 4 }}
   local_define.php: |
     <?php
     // GLPI 시스템 상수(#148) — /var/www/glpi/config/local_define.php 로 마운트한다. 배열 상수라 환경 변수로는 넣을 수 없다.

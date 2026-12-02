@@ -22,7 +22,7 @@
     },
     {
       "parameters": {
-        "url": "http://glpi.glpi.svc/pics/favicon.ico",
+        "url": "http://glpi.glpi.svc:8080/pics/favicon.ico",
         "options": {
           "timeout": 5000
         }

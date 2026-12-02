@@ -1,4 +1,4 @@
-# GLPI 경로(#148, 설계 3.4 · 3.7 · 4.3) — glpi.aws.nube.it.kr → Service glpi:80. NetBox(apps/netbox/templates/httproute.yaml)와 같은 모양.
+# GLPI 경로(#148, 설계 3.4 · 3.7 · 4.3) — glpi.aws.nube.it.kr → Service glpi:8080(2026-12-02 80 에서 옮김 — templates/glpi.yaml 머리말). NetBox(apps/netbox/templates/httproute.yaml)와 같은 모양.
 # - 공용 Gateway public 의 https 리스너(*.aws.nube.it.kr). 모든 규칙이 로그인 설정(cognito-login, #161 이 glpi 에 만듦)을 가리킨다 —
 #   빠지면 Kyverno httproute-login-filter 가 거부한다. 이름은 external-dns 가 Route 53 에 만든다.
 # - Cognito 앱 클라이언트 콜백에 https://glpi.aws.nube.it.kr/oauth2/idpresponse 가 있다(#155).
@@ -28,7 +28,7 @@ spec:
             name: cognito-login
       backendRefs:
         - name: glpi
-          port: 80
+          port: 8080
 ---
 apiVersion: gateway.k8s.aws/v1
 kind: TargetGroupConfiguration
