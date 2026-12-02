@@ -158,7 +158,7 @@ class Handle(unittest.TestCase):
 
     def test_unexpected_error_sends_failure_with_name_only(self):
         # #180 — 예상 밖 예외도 「요약 실패」 메일. 예외 메시지 원문(응답 본문 일부일 수 있음)은 넣지 않는다.
-        boom = ValueError("<html>upstream body sk-ant-SHOULD-NOT-LEAK</html>")
+        boom = ValueError("<html>upstream body FAKE-MARKER-SHOULD-NOT-LEAK</html>")
         with mock.patch.object(index, "_call_claude", side_effect=boom):
             r = index.handle_record(self.record(json.dumps(cloudtrail("CreateUser"))))
         self.assertEqual(r, "failed")
