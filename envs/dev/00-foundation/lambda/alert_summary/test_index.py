@@ -156,6 +156,18 @@ class Handle(unittest.TestCase):
         self.assertIn("키 없음", body)
         self.assertNotIn(ACC, body.split("원문 경보 시각")[0])
 
+    def test_unexpected_error_sends_failure_with_name_only(self):
+        # #180 — 예상 밖 예외도 「요약 실패」 메일. 예외 메시지 원문(응답 본문 일부일 수 있음)은 넣지 않는다.
+        boom = ValueError("<html>upstream body FAKE-MARKER-SHOULD-NOT-LEAK</html>")
+        with mock.patch.object(index, "_call_claude", side_effect=boom):
+            r = index.handle_record(self.record(json.dumps(cloudtrail("CreateUser"))))
+        self.assertEqual(r, "failed")
+        subject, body = self.published[0]
+        self.assertTrue(subject.startswith("[요약 실패]"))
+        self.assertIn("예상 밖 오류(ValueError)", body)
+        self.assertNotIn("SHOULD-NOT-LEAK", body)
+        self.assertNotIn("<html>", body)
+
     def test_unknown_skips_claude(self):
         with mock.patch.object(index, "_call_claude", side_effect=AssertionError("must not call")):
             r = index.handle_record(self.record(json.dumps({"detail-type": "Other"})))
@@ -202,6 +214,30 @@ class ApiErrors(unittest.TestCase):
             with self.assertRaises(index.SummaryError):
                 index._call_claude("k", {})
         self.assertEqual(u.call_count, 1)
+
+    def test_incomplete_read_retried_once(self):
+        # #180 — 본문을 받다 끊김(http.client.IncompleteRead)은 OSError 가 아님 → 연결 실패로 한 번만 재시도
+        import http.client
+
+        class Cut:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self, *a): raise http.client.IncompleteRead(b"{\"content\"")
+        with mock.patch.object(index.urllib.request, "urlopen", side_effect=[Cut(), Cut()]) as u:
+            with self.assertRaises(index.SummaryError) as cm:
+                index._call_claude("k", {})
+        self.assertIn("IncompleteRead", str(cm.exception))
+        self.assertEqual(u.call_count, 2)
+
+    def test_non_json_200_raises_for_handler(self):
+        # 200 + 비JSON 본문은 _call_claude 가 그대로 올리고, handle_record 가 「예상 밖 오류」로 잡는다(위 Handle 시험)
+        class Html:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self, *a): return b"<html>gateway</html>"
+        with mock.patch.object(index.urllib.request, "urlopen", return_value=Html()):
+            with self.assertRaises(ValueError):
+                index._call_claude("k", {})
 
     def test_refusal_is_failure(self):
         class Resp:
