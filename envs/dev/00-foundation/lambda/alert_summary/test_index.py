@@ -4,6 +4,8 @@
 값은 모두 가짜(계정 111122223333, 문서용 IP 192.0.2.x · 2001:db8::, example.com 메일). zip 에는 index.py 만 들어간다.
 """
 
+import contextlib
+import io
 import json
 import os
 import unittest
@@ -257,6 +259,121 @@ class ApiErrors(unittest.TestCase):
                                    "content": [{"type": "thinking", "thinking": ""}, {"type": "text", "text": "요약"}]}).encode()
         with mock.patch.object(index.urllib.request, "urlopen", return_value=Resp()):
             self.assertEqual(index._call_claude("k", {}), ("요약", 1, 2))
+
+
+class Slack(unittest.TestCase):
+    """#182 — 메일 먼저 · Slack 실패는 로그만 · 주소 검증 · 이스케이프 · URL 을 로그에 남기지 않음."""
+
+    URL = "https://hooks.slack.com/services/EXAMPLE/EXAMPLE/EXAMPLE"
+
+    def setUp(self):
+        os.environ["SUMMARY_TOPIC_ARN"] = "arn:aws:sns:ap-northeast-2:" + ACC + ":aws-lab-alerts-summary"
+        self.calls = []
+        self.sent = []
+        patches = [
+            mock.patch.object(index, "publish", lambda s, b: self.calls.append("mail")),
+            mock.patch.object(index, "_call_claude", return_value=("요약 <!channel> <https://evil.example|확인> & 끝", 1, 2)),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        index._slack_cache.update(value=None, at=0.0)
+
+    def run_record(self, url, opener_side_effect=None):
+        def fake_open(req, timeout):
+            self.calls.append("slack")
+            self.sent.append((req.full_url, json.loads(req.data), timeout))
+            if opener_side_effect:
+                raise opener_side_effect
+
+            class R:
+                def __enter__(s): return s
+                def __exit__(s, *a): return False
+                def read(s, *a): return b"ok"
+            return R()
+
+        out = io.StringIO()
+        with (
+            mock.patch.object(index, "_slack_url", return_value=url),
+            mock.patch.object(index._slack_opener, "open", side_effect=fake_open),
+            contextlib.redirect_stdout(out),
+        ):
+            r = index.handle_record({"Message": json.dumps(cloudtrail("CreateUser")), "Timestamp": "t", "MessageId": "m-2"})
+        return r, out.getvalue()
+
+    def test_mail_first_then_slack_escaped(self):
+        r, log = self.run_record(self.URL)
+        self.assertEqual(r, "ok")
+        self.assertEqual(self.calls, ["mail", "slack"])
+        url, payload, timeout = self.sent[0]
+        self.assertEqual(timeout, index.SLACK_TIMEOUT)
+        self.assertFalse(payload["unfurl_links"])
+        self.assertFalse(payload["unfurl_media"])
+        self.assertEqual(set(payload), {"text", "unfurl_links", "unfurl_media"})
+        text = payload["text"]
+        self.assertNotIn("<!channel>", text)
+        self.assertNotIn("<https://", text)
+        self.assertIn("&lt;!channel&gt;", text)
+        self.assertIn("&amp;", text)
+        self.assertIn('"slack": "ok"', log)
+
+    def test_http_error_mail_still_sent_and_no_url_in_log(self):
+        import urllib.error
+        err = urllib.error.HTTPError(self.URL, 404, "no_service " + self.URL, {}, io.BytesIO(b"no_service"))
+        r, log = self.run_record(self.URL, err)
+        self.assertEqual(r, "ok")
+        self.assertEqual(self.calls, ["mail", "slack"])
+        self.assertIn("HTTP 404", log)
+        self.assertNotIn("hooks.slack.com", log)
+        self.assertNotIn("no_service", log)
+
+    def test_connection_error_logs_name_only(self):
+        import urllib.error
+        r, log = self.run_record(self.URL, urllib.error.URLError("cannot reach " + self.URL))
+        self.assertEqual(r, "ok")
+        self.assertIn("URLError", log)
+        self.assertNotIn("hooks.slack.com", log)
+
+    def test_no_url_skips(self):
+        r, log = self.run_record(None)
+        self.assertEqual(self.calls, ["mail"])
+        self.assertIn('"slack": "skipped"', log)
+
+    def test_other_host_not_sent(self):
+        for bad in ("https://evil.example/services/x", "http://hooks.slack.com/services/x",
+                    "https://hooks.slack.com.evil.example/services/x"):
+            self.calls.clear()
+            r, log = self.run_record(bad)
+            self.assertEqual(self.calls, ["mail"], bad)
+            self.assertIn('"slack": "invalid"', log)
+            self.assertNotIn("evil", log)
+
+    def test_redirect_not_followed(self):
+        self.assertIsNone(index._NoRedirect().redirect_request(None, None, 302, "Found", {}, "https://evil.example/"))
+
+    def test_mail_failure_skips_slack(self):
+        def boom(s, b):
+            raise RuntimeError("sns down")
+        with (
+            mock.patch.object(index, "publish", boom),
+            mock.patch.object(index, "send_slack", side_effect=AssertionError("must not send")),
+        ):
+            with self.assertRaises(RuntimeError):
+                index.deliver("s", "b", "m")
+
+    def test_empty_secret_cached_as_skip(self):
+        os.environ["SLACK_SECRET_ID"] = "aws-lab-alerts/slack-webhook-url"
+        self.addCleanup(os.environ.pop, "SLACK_SECRET_ID", None)
+
+        class NotFound(Exception):
+            pass
+        NotFound.__name__ = "ResourceNotFoundException"
+        sm = mock.Mock()
+        sm.get_secret_value.side_effect = NotFound("no value")
+        with mock.patch.object(index, "_client", return_value=sm):
+            self.assertIsNone(index._slack_url())
+            self.assertIsNone(index._slack_url())
+        self.assertEqual(sm.get_secret_value.call_count, 1)
 
 
 if __name__ == "__main__":
