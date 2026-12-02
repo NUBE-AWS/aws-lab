@@ -129,7 +129,7 @@ CI 역할에는 명시적 거부가 붙어 있습니다(`00-foundation/ci-deny.t
 
 ## 경보 메일 구독 (팀 그룹 메일 하나)
 
-`00-foundation`이 만든 SNS 주제 `aws-lab-alerts`로 CloudWatch 경보 · Budgets 알림 · 감시 규칙(#44)이 옵니다. **팀 그룹 메일 하나**가 이 주제를 구독해 두 사람이 함께 받습니다(이미 구독 확인됨). 메일 주소는 공개 저장소에 둘 수 없어 구독은 Terraform 밖에서 만듭니다(#26).
+`00-foundation`이 만든 SNS 주제 `aws-lab-alerts`로 CloudWatch 경보 · Budgets 알림 · 감시 규칙(#44)이 옵니다. **팀 그룹 메일 하나**가 이 주제를 구독해 두 사람이 함께 받습니다(2026-12-02 「인증이 있어야 해지」로 다시 구독함). 메일 주소는 공개 저장소에 둘 수 없어 구독은 Terraform 밖에서 만듭니다(#26).
 
 CloudWatch 경보(#187) — ALARM 으로 바뀔 때만 옵니다(OK 복귀는 안 옴). 상태는 `aws cloudwatch describe-alarms --alarm-name-prefix aws-lab- --query "MetricAlarms[].[AlarmName,StateValue]" --output table`.
 
@@ -139,13 +139,36 @@ CloudWatch 경보(#187) — ALARM 으로 바뀔 때만 옵니다(OK 복귀는 �
 | `aws-lab-<DB 이름>-storage-low`(PostgreSQL · MariaDB) | `30-data/alarms.tf` | 남은 저장 공간 < 2 GiB |
 | `aws-lab-alert-summary-errors` | `00-foundation/alert-summary.tf` | 경보 요약 Lambda 실패 ≥ 1(5분) |
 
-그룹 메일을 바꾸거나 구독이 지워졌을 때만 아래를 다시 합니다.
+그룹 메일을 바꾸거나 구독이 지워졌을 때만 아래를 다시 합니다. **주제 두 개(`aws-lab-alerts` · `aws-lab-alerts-summary`)에 각각** 합니다.
 
-1. 콘솔 → SNS → 주제 → `aws-lab-alerts` → **구독 생성**
-2. 프로토콜 `이메일`, 엔드포인트에 팀 그룹 메일 → 생성
-3. 받은 메일의 **Confirm subscription** 링크를 누름(누르기 전에는 「확인 대기 중」이라 메일이 오지 않음)
+⚠️ **확인 메일의 Confirm 링크를 누르지 않습니다.** 링크로 확인한 구독은 메일 아래 **해지 링크로 로그인 없이 해지**됩니다 — 2026-12-02 두 주제의 구독이 이렇게 모두 해지되어 메일이 오지 않았습니다(그룹 구성원이 누르거나 메일 보안 검사기가 링크를 자동으로 열 수 있음, CloudTrail 에도 남지 않음, #187). 대신 CLI 로 확인하면서 **「인증이 있어야 해지」**(`--authenticate-on-unsubscribe true`)를 켭니다 — 그 뒤로는 AWS 권한이 있는 사람만 해지할 수 있습니다.
 
-**경보 요약(#173)** — 주제 `aws-lab-alerts-summary`도 같은 그룹 메일로 위 1~3을 한 번 합니다. 경보마다 Lambda `aws-lab-alert-summary`가 Claude로 만든 한국어 설명이 `[요약] …` 제목으로 옵니다. 원문 메일은 지금처럼 `aws-lab-alerts`로 따로 옵니다.
+```powershell
+$t = aws sns list-topics --query "Topics[?ends_with(TopicArn, ':aws-lab-alerts')].TopicArn" --output text   # 요약 주제는 ':aws-lab-alerts-summary'
+$t                                                    # 고른 주제 이름으로 끝나는지 확인
+$m = Read-Host "그룹 메일 주소"                         # 명령 기록에 남기지 않음
+aws sns subscribe --topic-arn $t --protocol email --notification-endpoint $m
+# 그룹 메일로 온 「AWS Notification - Subscription Confirmation」의 Confirm 링크는 누르지 말고,
+# 링크 주소를 복사해 그 안의 Token= 뒤 값만 꺼낸다(다음 & 앞까지).
+$token = Read-Host "Token 값"
+aws sns confirm-subscription --topic-arn $t --token $token --authenticate-on-unsubscribe true
+```
+
+- 확인(두 주제 모두): `PendingConfirmation` 이 `false`, `ConfirmationWasAuthenticated` 가 `true` 여야 합니다.
+
+  ```powershell
+  foreach ($n in 'aws-lab-alerts','aws-lab-alerts-summary') {
+    $t = aws sns list-topics --query "Topics[?ends_with(TopicArn, ':$n')].TopicArn" --output text
+    $s = aws sns list-subscriptions-by-topic --topic-arn $t --query "Subscriptions[?Protocol=='email'].SubscriptionArn | [0]" --output text
+    "$n : " + (aws sns get-subscription-attributes --subscription-arn $s --query "Attributes.[PendingConfirmation,ConfirmationWasAuthenticated]" --output text)
+  }
+  ```
+
+- Confirm 링크를 먼저 눌렀다면(또는 보안 검사기가 열어 이미 확인됐다면) `confirm-subscription` 이 거절됩니다 — 구독을 지우고(`aws sns unsubscribe --subscription-arn …`) 처음부터 다시 합니다.
+- 콘솔 구독 목록에서 ID 칸이 「삭제됨」이면 해지된 구독입니다(상태 칸에는 이전 값 「확인됨」이 남아 보일 수 있음).
+- 해지가 필요할 때는 AWS 권한으로 `aws sns unsubscribe --subscription-arn …`.
+
+**경보 요약(#173)** — 주제 `aws-lab-alerts-summary`도 같은 그룹 메일로 위 절차를 한 번 합니다. 경보마다 Lambda `aws-lab-alert-summary`가 Claude로 만든 한국어 설명이 `[요약] …` 제목으로 옵니다. 원문 메일은 지금처럼 `aws-lab-alerts`로 따로 옵니다.
 
 - 요약은 **설명까지만**입니다. 심각도 · 대응 판단은 원문 메일을 기준으로 합니다(경보 안의 문자열로 요약이 조작될 수 있음).
 - 바깥(Anthropic)으로는 경보 종류별 허용 목록의 필드만 가려서 보냅니다. 계정 ID · IAM 사용자 이름 · IP · 액세스 키 ID는 보내지 않습니다.
