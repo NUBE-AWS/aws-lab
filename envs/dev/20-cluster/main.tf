@@ -118,9 +118,9 @@ module "eks" {
     vpc-cni = {
       addon_version  = var.addon_versions["vpc-cni"]
       before_compute = true # 노드보다 먼저 — 노드가 처음부터 네트워크 정책 설정으로 뜬다
-      configuration_values = jsonencode({
-        enableNetworkPolicy = "true" # 없으면 NetworkPolicy 가 아무것도 막지 않는다(설계 5.1)
-      })
+      # enableNetworkPolicy = "true"(없으면 NetworkPolicy 가 아무것도 막지 않는다, 설계 5.1)에
+      # 판정 기록 스위치가 켜졌을 때만 nodeAgent 가 더해진다(vpc-cni.tf, #102).
+      configuration_values = jsonencode(local.vpc_cni_configuration)
       # 전용 Pod Identity 역할(vpc-cni.tf, #97). 노드 역할의 CNI 정책은 (2) 확인 뒤 별도 PR 에서 뗀다.
       pod_identity_association = [{
         role_arn        = aws_iam_role.vpc_cni.arn

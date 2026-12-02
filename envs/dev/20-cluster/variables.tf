@@ -67,3 +67,10 @@ variable "enable_cloudwatch_observability" {
   type        = bool
   default     = false
 }
+
+# 네트워크 정책 판정 기록 스위치(#102 18.2, 설계 「거부가 남는 곳」) — vpc-cni.tf
+variable "enable_policy_event_logs" {
+  description = "VPC CNI 네트워크 정책 판정 기록(nodeAgent.enablePolicyEventLogs)을 켜고 CloudWatch Logs(/aws/eks/<클러스터>/cluster)로 보낼지(#102). 양에 비례해 요금이 나가므로 거부 시험하는 날만 켠다"
+  type        = bool
+  default     = false
+}
