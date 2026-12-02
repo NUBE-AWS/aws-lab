@@ -108,6 +108,7 @@ jobs:
     permissions:
       contents: read
       id-token: write # OIDC 토큰
+      actions: read # 실패 경보에 실패한 단계 이름(#203)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -367,6 +368,28 @@ jobs:
           ROLE_ARN: ${{ secrets.AWS_APPLY_ROLE_ARN }}
           BASE_CIDRS: ${{ secrets.TF_VAR_CLUSTER_PUBLIC_ACCESS_CIDRS }}
         run: bash .github/scripts/eks-temp-access.sh close
+
+      # 실패 경보(#203) — 예약 UP 이 실패해도 아무도 모르던 빈틈. 원문 메일 + 요약 메일 · Slack(ops).
+      # - 자격 증명을 다시 받는다: 실패가 자격 증명 단계보다 앞일 수 있고(스택 고르기 전), 긴 apply 로 세션이 끝났을 수 있다.
+      # - 늦게 온 예약을 버린 것(schedule-gate) · 입력이 틀린 수동 실행(refused)은 이 job 이 돌지 않아 알리지 않는다.
+      # - 알림이 실패해도 실행 결과(실패)는 그대로 — continue-on-error.
+      - name: 실패 경보용 자격 증명(#203)
+        if: failure()
+        continue-on-error: true
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ secrets.AWS_APPLY_ROLE_ARN }}
+          role-session-name: gha-apply-alert-${{ github.run_id }}
+          role-duration-seconds: 900
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+
+      - name: 실패 경보(#203)
+        if: failure()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/notify-alert.sh ci-failure
 
   # 수동 실행 입력이 틀렸거나 main 이 아니면 이유를 남긴다(emergency-down 의 refused 와 같은 방식).
   refused:
