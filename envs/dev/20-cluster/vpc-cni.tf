@@ -19,7 +19,7 @@ locals {
     var.enable_policy_event_logs ? {
       nodeAgent = {
         enablePolicyEventLogs = "true" # 허용 · 거부 판정을 노드의 /var/log/aws-routed-eni/network-policy-agent.log 에 남긴다
-        enableCloudWatchLogs  = "true" # 그 판정을 CloudWatch Logs 로도 보낸다(노드가 매일 지워져도 남게)
+        enableCloudWatchLogs  = "true" # 그 판정을 CloudWatch Logs 로도 보낸다(노드 · 파드가 바뀌어도 한곳에서 조회)
       }
     } : {}
   )
@@ -74,12 +74,18 @@ resource "aws_iam_role_policy_attachment" "vpc_cni" {
 # - 로그 그룹: EKS 문서(network-policies-troubleshooting)와 에이전트 소스(aws-network-policy-agent pkg/ebpf/events/events.go)
 #   모두 /aws/eks/<클러스터>/cluster 다. 컨트롤 플레인 감사 로그용으로 main.tf 의 EKS 모듈이 이미 만들고 보존 7일이다 →
 #   새 그룹을 만들지 않고 그 그룹을 같이 쓴다(로그 스트림 이름 aws-network-policy-agent-audit-<uuid>).
+#   ⚠️ 이 그룹은 20-cluster 가 만들고 지운다 → DOWN 하면 판정 로그도 같이 사라진다. 그룹 이름은 에이전트에 고정이라
+#   00-foundation 같은 상시 그룹으로 돌릴 수 없다. 증거는 DOWN 전에 Logs Insights 결과(DENY 줄)를 #102 에 붙여 남긴다.
 # - 권한: 에이전트는 aws-node 파드의 컨테이너라 aws-node 의 Pod Identity 역할(aws_iam_role.vpc_cni)로 부른다.
 #   문서 예시는 DescribeLogGroups · CreateLogGroup · CreateLogStream · PutLogEvents 를 자원 * 에 주지만, 여기서는 좁힌다:
 #   쓰기(CreateLogStream · PutLogEvents)는 위 그룹 하나만, CreateLogGroup 은 뺀다 — 에이전트는 DescribeLogGroups 첫 쪽에
 #   그룹이 보이면 만들지 않는다(소스 ensureLogGroupExists). 보존 무기한 그룹이 생기는 것도 이걸로 막는다.
-#   확인 필요(켜는 날): 계정의 로그 그룹이 50개를 넘어 첫 쪽에서 안 보이면 CreateLogGroup 을 부르고 AccessDenied 로 멈출 수 있다
-#   — aws-node 의 aws-network-policy-agent 컨테이너 로그에 「unable to validate log group presence」가 보이면 이 경우다.
+#   확인 필요(켜는 날): 그룹 확인이 실패하면 에이전트 초기화가 에러로 끝난다(소스 bpf_client.go: 「unable to initialize event
+#   buffer for Policy event exiting」, 2026-12-02 main 브랜치 기준 — 이 애드온 판에 든 에이전트 판과 다를 수 있음) →
+#   aws-network-policy-agent 컨테이너가 재시작을 반복할 수 있다. 원인 후보: ① 로그 그룹이 50개를 넘어 첫 쪽에 안 보여
+#   CreateLogGroup 을 부름(AccessDenied) ② 같은 apply 로 붙인 인라인 정책이 아직 퍼지기 전에 aws-node 가 새로 뜸.
+#   확인: kubectl -n kube-system get pods -l k8s-app=aws-node(재시작 수) · 그 컨테이너 로그의 「unable to validate log group presence」.
+#   ②면 kubectl -n kube-system rollout restart ds/aws-node, ①이면 스위치를 끄는 PR 로 되돌리고 따로 고친다.
 # - 문서 주의: 판정 기록에는 aws-network-policy-agent 컨테이너에 vCPU 가 더 든다고 적혀 있다 → 켠 날 노드 CPU 를 같이 본다.
 #
 # Trivy AWS-0057(자원 *): DescribeLogGroups 는 자원을 지정할 수 없는 읽기 전용 동작이다.
