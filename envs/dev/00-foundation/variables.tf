@@ -30,3 +30,22 @@ variable "alert_summary_model" {
   type        = string
   default     = "claude-haiku-5-5"
 }
+
+# 경보 그래프 Slack 채널(#209, chatbot.tf) — 기본값 없음: 값이 없으면 plan 이 멈춘다(빈 값으로 채널 설정을 지우지 않게).
+variable "slack_team_id" {
+  description = "Chatbot 이 쓸 Slack 워크스페이스 ID(T…, #209). 공개 저장소에 적지 않는다 — Secret TF_VAR_SLACK_TEAM_ID · 로컬 *.auto.tfvars"
+  type        = string
+  validation {
+    condition     = can(regex("^T[A-Z0-9]{6,20}$", var.slack_team_id))
+    error_message = "Slack 워크스페이스 ID 는 T 로 시작하는 대문자 · 숫자입니다(값은 출력하지 않음)."
+  }
+}
+
+variable "slack_graph_channel_id" {
+  description = "경보 그래프를 받을 Slack 채널 ID(C…, #209 — 운영 채널). Secret TF_VAR_SLACK_GRAPH_CHANNEL_ID · 로컬 *.auto.tfvars"
+  type        = string
+  validation {
+    condition     = can(regex("^[CG][A-Z0-9]{6,20}$", var.slack_graph_channel_id))
+    error_message = "Slack 채널 ID 는 C(공개) 또는 G(비공개)로 시작하는 대문자 · 숫자입니다(값은 출력하지 않음)."
+  }
+}

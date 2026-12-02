@@ -1,6 +1,7 @@
 # DB 경보(#187, 설계 8.1) — PostgreSQL(NetBox · n8n) · MariaDB(GLPI) 각각 CPU · 저장 공간.
 #
 # - 보내는 곳: SNS aws-lab-alerts(00-foundation). 원문 메일 + 경보 요약 Lambda(「CloudWatch 경보」 종류) → 요약 메일 · Slack.
+#   그리고 aws-lab-alarm-graphs(#209) → Chatbot 이 Slack 운영 채널에 지표 그래프.
 # - ALARM 으로 바뀔 때만 보낸다(OK 복귀는 보내지 않음 — 메일 · Slack 소음을 줄임). 상태는 콘솔 · CLI 로 본다.
 # - treat_missing_data = notBreaching: 아침에 DB 가 막 만들어지는 동안 · 밤에 지워진 뒤 지표가 없는 것은 정상이다.
 #   이 경보들은 이 스택과 함께 매일 만들고 지운다(경보 1개 월 0.10달러, 서울 — 켜 둔 시간만큼만).
@@ -11,6 +12,8 @@
 
 locals {
   alerts_topic_arn = data.terraform_remote_state.foundation.outputs.alerts_topic_arn
+  # 경보 그래프(#209) — 00-foundation 이 먼저 apply 되기 전(이 출력이 없을 때)에도 plan 이 깨지지 않게 try.
+  alarm_actions = compact([local.alerts_topic_arn, try(data.terraform_remote_state.foundation.outputs.alarm_graphs_topic_arn, "")])
 
   db_alarm_targets = {
     postgres = aws_db_instance.postgres.identifier
@@ -34,7 +37,7 @@ resource "aws_cloudwatch_metric_alarm" "db_cpu_high" {
   threshold           = 80
   treat_missing_data  = "notBreaching"
 
-  alarm_actions = [local.alerts_topic_arn]
+  alarm_actions = local.alarm_actions
 }
 
 resource "aws_cloudwatch_metric_alarm" "db_storage_low" {
@@ -53,5 +56,5 @@ resource "aws_cloudwatch_metric_alarm" "db_storage_low" {
   threshold           = 2 * 1024 * 1024 * 1024 # 바이트
   treat_missing_data  = "notBreaching"
 
-  alarm_actions = [local.alerts_topic_arn]
+  alarm_actions = local.alarm_actions
 }

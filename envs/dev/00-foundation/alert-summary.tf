@@ -239,5 +239,6 @@ resource "aws_cloudwatch_metric_alarm" "alert_summary_errors" {
   threshold           = 1
   treat_missing_data  = "notBreaching"
 
-  alarm_actions = [aws_sns_topic.alerts.arn]
+  # aws-lab-alarm-graphs: Slack 운영 채널에 지표 그래프(#209, chatbot.tf).
+  alarm_actions = [aws_sns_topic.alerts.arn, aws_sns_topic.alarm_graphs.arn]
 }

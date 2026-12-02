@@ -195,6 +195,9 @@ jobs:
           STACKS: ${{ steps.pick.outputs.stacks }}
           EVENT: ${{ github.event_name }}
           TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+          # 00-foundation 의 Slack 경보 그래프(#209) — 워크스페이스 · 채널 ID 는 공개 저장소에 적지 않는다.
+          TF_VAR_slack_team_id: ${{ secrets.TF_VAR_SLACK_TEAM_ID }}
+          TF_VAR_slack_graph_channel_id: ${{ secrets.TF_VAR_SLACK_GRAPH_CHANNEL_ID }}
         run: |
           set -euo pipefail
           cat > "$RUNNER_TEMP/backend.hcl" <<EOF

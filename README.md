@@ -225,6 +225,28 @@ Remove-Item $f; Remove-Variable h, s, v
 
 - 확인: Lambda 로그의 `{"slack": "ok", "topic": "security", ...}` — 주제와 결과만 남고 URL은 남지 않습니다. JSON이 깨졌으면 `slack url invalid`입니다.
 
+**경보 그래프(#209)** — CloudWatch 경보(RDS CPU · 저장 공간, 요약 Lambda 오류)는 `aws-lab-alarm-graphs` 주제에도 보내고, **Amazon Q Developer in chat applications**(옛 AWS Chatbot)가 지표 그래프 그림과 함께 운영 채널에 올립니다. 요약 글(위)과 그래프가 같은 채널에 나란히 옵니다. 보안 · 비용 경보는 이 경로로 가지 않습니다. 추가 요금 없음.
+
+처음 한 번, PR 병합 **전에** 사람이 합니다(값이 없으면 00-foundation plan 이 「No value for required variable」로 멈춥니다):
+
+1. AWS 콘솔 → **Amazon Q Developer in chat applications** → **Configure new client** → **Slack** → 워크스페이스 승인.
+2. 비공개 채널이면 그 채널에서 `/invite @Amazon Q`.
+3. 워크스페이스 ID(`T…`)와 운영 채널 ID(`C…`, 채널 이름 클릭 → 맨 아래)를 GitHub Secrets 와 로컬 파일에 넣습니다. **공개 저장소 · 이슈에는 적지 않습니다.**
+
+```powershell
+gh secret set TF_VAR_SLACK_TEAM_ID -R NUBE-AWS/aws-lab            # 붙여 넣기 — 화면에 남지 않음
+gh secret set TF_VAR_SLACK_GRAPH_CHANNEL_ID -R NUBE-AWS/aws-lab
+# 로컬 apply 용(Git 제외 *.auto.tfvars)
+@"
+slack_team_id          = "T..."
+slack_graph_channel_id = "C..."
+"@ | Set-Content envs\dev\00-foundation\slack.auto.tfvars -Encoding ascii   # T... · C... 를 실제 값으로
+```
+
+- 시험(병합 · apply 뒤): `aws cloudwatch set-alarm-state --alarm-name aws-lab-alert-summary-errors --state-value ALARM --state-reason "그래프 시험(#209)"` → 운영 채널에 그래프 카드 + 요약 글. 경보는 다음 평가(5분)에 OK 로 돌아갑니다.
+- 채널 역할 `aws-lab-chatbot` 은 CloudWatch 읽기만, 가드레일 `CloudWatchReadOnlyAccess`(비우면 AdministratorAccess 가 기본이라 반드시 지정), Slack 에서 명령을 실행하려면 각자 역할이 필요합니다(`user_authorization_required`).
+- Chatbot API 는 서울 리전에 없어 채널 설정만 us-west-2 provider 로 만듭니다(주제는 서울).
+
 ## 앱 비밀 값 넣기 (#80)
 
 `00-foundation/app-secrets.tf`는 업무 앱의 비밀을 **값 없이** 만듭니다(이름만). 값은 Terraform 밖에서 넣습니다 — Terraform으로 넣으면 상태 파일에 평문으로 남습니다.
