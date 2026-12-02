@@ -8,6 +8,9 @@ metadata:
 data:
   health-check.json: |
     {{- .Files.Get "files/workflows/health-check.json" | nindent 4 }}
+  # 수동 실행 전용(트리거가 「수동」이라 publish 하지 않음 — 누를 때만 API 요금).
+  claude-test.json: |
+    {{- .Files.Get "files/workflows/claude-test.json" | nindent 4 }}
 ---
 apiVersion: v1
 kind: ConfigMap

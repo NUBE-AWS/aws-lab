@@ -1,0 +1,66 @@
+{
+  "id": "AwsLabClaude0001",
+  "name": "Claude 연결 시험 (수동)",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "7a1d3b9f-2c8e-4b62-8a4f-1d2e3f4a5b01",
+      "name": "수동 실행",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2026-10-21"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"model\": \"claude-haiku-5-5\",\n  \"max_tokens\": 300,\n  \"thinking\": {\"type\": \"disabled\"},\n  \"messages\": [\n    {\"role\": \"user\", \"content\": \"n8n 에서 Claude 연결을 시험하고 있습니다. 한국어 한 문장으로 연결됐다고 답해 주세요.\"}\n  ]\n}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "7a1d3b9f-2c8e-4b62-8a4f-1d2e3f4a5b02",
+      "name": "Claude (Messages API)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [260, 0],
+      "credentials": {
+        "anthropicApi": {
+          "id": "AwsLabAnthropic1",
+          "name": "Anthropic (aws-lab)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "수동 실행": {
+      "main": [
+        [
+          {
+            "node": "Claude (Messages API)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
