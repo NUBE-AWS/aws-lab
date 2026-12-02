@@ -14,6 +14,7 @@ aws-lab-alerts-summary(SNS)로 보낸다. 원문 경보 메일은 aws-lab-alerts
 외부 패키지 없이 표준 라이브러리(urllib) + Lambda 런타임의 boto3 만 쓴다(zip 하나, 빌드 단계 없음).
 """
 
+import http.client
 import json
 import os
 import re
@@ -334,7 +335,8 @@ def _call_claude(kind, fields):
             except (TypeError, ValueError):
                 wait = 2.0
             time.sleep(min(max(wait, 0.5), 5.0))
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
+            # HTTPException: 응답 본문을 받는 도중 끊김(IncompleteRead) 등 — OSError 가 아니라 따로 잡는다(#180).
             last = "연결 실패(" + type(exc).__name__ + ")"
             if attempt == 1:
                 raise SummaryError(last) from None
@@ -388,7 +390,11 @@ def handle_record(sns_msg):
     kind, hint, fields = parsed
     try:
         text, tin, tout = _call_claude(kind, fields)
-    except SummaryError as exc:
+    except Exception as exc:
+        # 예상한 실패(SummaryError)는 사유를, 그 밖의 예외(비JSON 응답 · 응답 구조 변화 등)는 **예외 이름만** 남긴다(#180).
+        # 예외 메시지 원문에는 응답 본문 일부가 들어 있을 수 있어 메일 · 로그에 넣지 않는다.
+        if not isinstance(exc, SummaryError):
+            exc = SummaryError("예상 밖 오류(" + type(exc).__name__ + ")")
         print(json.dumps({"kind": kind, "result": "failed", "reason": str(exc), "messageId": msg_id}, ensure_ascii=False))
         publish(
             "[요약 실패] " + hint,
