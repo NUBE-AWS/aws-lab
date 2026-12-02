@@ -17,6 +17,17 @@ resource "aws_cognito_user_pool" "apps" {
   # 실수로 지우면 사용자 · MFA 등록이 모두 사라진다. 지우려면 먼저 이 값을 INACTIVE 로 바꾸는 PR.
   deletion_protection = "ACTIVE"
 
+  # 비밀번호 정책(#213 Service Screener 2026-12-02: 지정이 없어 기본값 — 최소 8자였음). 네 종류 문자는 기본값도 요구했다.
+  # 최소 12자로 올린다. 기존 사용자는 다음 비밀번호 변경 때부터 적용(로그인은 그대로 됨). 임시 비밀번호 유효 7일은 기본값 그대로.
+  password_policy {
+    minimum_length                   = 12
+    require_lowercase                = true
+    require_uppercase                = true
+    require_numbers                  = true
+    require_symbols                  = true
+    temporary_password_validity_days = 7
+  }
+
   mfa_configuration = "ON"
   software_token_mfa_configuration {
     enabled = true
