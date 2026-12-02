@@ -146,6 +146,24 @@ CI 역할에는 명시적 거부가 붙어 있습니다(`00-foundation/ci-deny.t
 - 이 주제에는 Lambda 역할만 발행할 수 있습니다(가짜 요약 방지). 시험은 `aws-lab-alerts`에 발행합니다.
 - 단위 시험(네트워크 없음): `py -I -m unittest discover -s envs/dev/00-foundation/lambda/alert_summary -v`
 
+**Slack으로도 받기(#182)** — 요약 메일을 보낸 **뒤에** 같은 내용이 Slack 경보 채널로도 갑니다. Slack이 실패해도 메일은 이미 나간 상태이고, Lambda 로그에 `slack failed(상태 코드)`만 남습니다. Webhook URL은 빈 비밀 `aws-lab-alerts/slack-webhook-url`에 사람이 넣습니다(비어 있으면 Slack만 건너뜀).
+
+**Webhook URL 자체가 비밀입니다** — 아는 사람은 누구나 그 채널에 글을 쓸 수 있습니다(가짜 경보). 저장소 · 이슈 · 메신저에 붙이지 않고, 입력은 화면 · 명령 기록에 남기지 않습니다:
+
+```powershell
+$s = Read-Host "Slack Webhook URL" -AsSecureString          # 붙여 넣어도 화면에 보이지 않음
+$f = New-TemporaryFile
+[Net.NetworkCredential]::new('', $s).Password | Set-Content -NoNewline -Encoding ascii $f
+aws secretsmanager put-secret-value --secret-id aws-lab-alerts/slack-webhook-url --secret-string "file://$f" --query VersionId --output text
+Remove-Item $f; Remove-Variable s
+```
+
+- `https://hooks.slack.com/services/`로 시작하는 값만 씁니다. 다른 주소면 Lambda가 보내지 않고 `slack url invalid`만 남깁니다(요약이 다른 곳으로 새지 않게).
+- 이 비밀은 `aws-lab/` 접두어 밖에 있어 External Secrets(클러스터)는 읽지 못하고, 경보 요약 Lambda 역할만 읽습니다.
+- 본문은 Slack 이스케이프(`&` `<` `>`)를 거쳐 링크 · `@channel` 같은 호출이 그냥 글자로 보이고, 미리보기는 꺼져 있습니다.
+- URL이 새면 Slack 앱 설정에서 Webhook을 지우고 새로 만든 뒤 다시 넣습니다. 5분 안에(캐시) 또는 옛 URL이 거부되는 즉시 새 값을 씁니다.
+- 들어갔는지 확인(값을 읽지 않음): `aws secretsmanager describe-secret --secret-id aws-lab-alerts/slack-webhook-url --query "length(VersionIdsToStages)"` → `1` 이상
+
 ## 앱 비밀 값 넣기 (#80)
 
 `00-foundation/app-secrets.tf`는 업무 앱의 비밀을 **값 없이** 만듭니다(이름만). 값은 Terraform 밖에서 넣습니다 — Terraform으로 넣으면 상태 파일에 평문으로 남습니다.

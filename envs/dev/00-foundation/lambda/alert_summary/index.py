@@ -11,6 +11,10 @@ aws-lab-alerts-summary(SNS)로 보낸다. 원문 경보 메일은 aws-lab-alerts
 - 키 · 프롬프트 · 응답 원문은 로그에 남기지 않는다. 로그는 경보 종류 · 결과 · 토큰 수만.
 - 실패해도 함수는 성공으로 끝내 바깥 재시도(중복 메일)를 막는다. 안에서 한 번만 재시도하고 「요약 실패」 메일을 보낸다.
 
+Slack(#182): 메일을 발행한 **뒤에** 같은 내용을 Slack Incoming Webhook 으로도 보낸다. Slack 이 실패해도 메일은 이미 나갔고,
+실패는 로그(상태 코드 · 예외 이름)만 남기고 함수는 성공으로 끝낸다. 주소는 hooks.slack.com/services/ 만, 리다이렉트 안 따라감,
+본문은 Slack 이스케이프(& < >)로 링크 · 전체 호출(<!channel>)을 글자로 만든다. Webhook URL 은 로그에 남기지 않는다.
+
 외부 패키지 없이 표준 라이브러리(urllib) + Lambda 런타임의 boto3 만 쓴다(zip 하나, 빌드 단계 없음).
 """
 
@@ -27,6 +31,9 @@ API_VERSION = "2026-10-21"
 HTTP_TIMEOUT = 20  # 초 — 두 번 시도 + 대기를 합쳐도 Lambda timeout(60초) 안
 KEY_TTL = 300  # 키 캐시(초) — 키를 바꾸면 늦어도 5분 뒤부터 새 값
 MAX_VALUE_LEN = 200
+SLACK_PREFIX = "https://hooks.slack.com/services/"
+SLACK_TIMEOUT = 5  # 초, 재시도 없음 — Anthropic 20초 × 2 + 대기 5초 + 5초 = 50초 < Lambda 60초
+SLACK_MAX_TEXT = 3900
 
 FOOTER = (
     "\n\n---\n"
@@ -51,6 +58,7 @@ SYSTEM_PROMPT = """너는 AWS 경보를 한국어로 짧게 설명하는 도우�
 - 1~3개 항목"""
 
 _key_cache = {"value": None, "at": 0.0}
+_slack_cache = {"value": None, "at": 0.0}
 _clients = {}
 
 
@@ -372,6 +380,84 @@ def publish(subject, body):
         sns.publish(TopicArn=topic, Subject="[aws-lab summary] alert", Message=body)
 
 
+# ── Slack(#182) ─────────────────────────────────────────────────
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """리다이렉트를 따라가지 않는다 — 3xx 는 HTTPError 로 끝난다(주소 검증을 우회하지 못하게)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_slack_opener = urllib.request.build_opener(_NoRedirect)
+
+
+def slack_escape(text):
+    """Slack 규칙대로 & < > 만 바꾼다 → <https://…|글자> 링크 · <!channel> · <@U…> 가 그냥 글자가 된다."""
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _slack_url():
+    """Webhook URL(없으면 None). 5분 캐시 — 빈 값도 캐시해 경보마다 Secrets Manager 를 부르지 않는다."""
+    secret_id = os.environ.get("SLACK_SECRET_ID")
+    if not secret_id:
+        return None
+    now = time.time()
+    if _slack_cache["value"] is not None and now - _slack_cache["at"] < KEY_TTL:
+        return _slack_cache["value"] or None
+    try:
+        value = _client("secretsmanager").get_secret_value(SecretId=secret_id)["SecretString"]
+    except Exception as exc:
+        if "ResourceNotFound" in type(exc).__name__ + str(getattr(exc, "response", "")):
+            value = ""  # 빈 비밀(값 버전 없음) — Slack 건너뜀
+        else:
+            raise
+    value = (value or "").strip()
+    _slack_cache.update(value=value, at=now)
+    return value or None
+
+
+def send_slack(subject, body, msg_id):
+    """메일 발행 뒤에 부른다. 어떤 경우에도 예외를 올리지 않고 결과 문자열만 돌려준다."""
+
+    def log(result, reason=None):
+        entry = {"slack": result, "messageId": msg_id}
+        if reason:
+            entry["reason"] = reason
+        print(json.dumps(entry, ensure_ascii=False))
+        return result
+
+    try:
+        url = _slack_url()
+    except Exception as exc:
+        return log("failed", "비밀 읽기(" + type(exc).__name__ + ")")
+    if not url:
+        return log("skipped")
+    if not url.startswith(SLACK_PREFIX):
+        return log("invalid", "slack url invalid")
+
+    text = slack_escape(_subject(subject) + "\n\n" + body)[:SLACK_MAX_TEXT]
+    data = json.dumps({"text": text, "unfurl_links": False, "unfurl_media": False}, ensure_ascii=False).encode()
+    req = urllib.request.Request(url, data=data, method="POST", headers={"content-type": "application/json"})
+    try:
+        with _slack_opener.open(req, timeout=SLACK_TIMEOUT) as resp:
+            resp.read(64)  # 응답 본문은 쓰지도 남기지도 않는다
+    except urllib.error.HTTPError as exc:
+        if exc.code in (403, 404, 410):
+            _slack_cache.update(value=None, at=0.0)  # 폐기 · 교체됐을 수 있다 — 다음 호출에서 다시 읽음
+        return log("failed", "HTTP " + str(exc.code))  # URL · 응답 본문은 남기지 않음
+    except Exception as exc:
+        return log("failed", type(exc).__name__)  # 예외 메시지에는 URL 이 들어갈 수 있어 이름만
+    return log("ok")
+
+
+def deliver(subject, body, msg_id):
+    """메일 먼저, 그다음 Slack. 메일 발행이 실패하면 예외가 올라가고 Slack 은 보내지 않는다."""
+    publish(subject, body)
+    send_slack(subject, body, msg_id)
+
+
 def handle_record(sns_msg):
     message = sns_msg.get("Message", "")
     sent_at = sns_msg.get("Timestamp", "")
@@ -381,9 +467,10 @@ def handle_record(sns_msg):
     parsed = extract(message)
     if parsed is None:
         print(json.dumps({"kind": "unknown", "result": "skipped", "messageId": msg_id}))
-        publish(
+        deliver(
             "[요약] 알 수 없는 경보 — 원문 참고",
             "요약 대상이 아닌 경보 종류입니다(허용 목록 밖). aws-lab-alerts 원문 메일을 보세요." + trailer,
+            msg_id,
         )
         return "unknown"
 
@@ -396,17 +483,18 @@ def handle_record(sns_msg):
         if not isinstance(exc, SummaryError):
             exc = SummaryError("예상 밖 오류(" + type(exc).__name__ + ")")
         print(json.dumps({"kind": kind, "result": "failed", "reason": str(exc), "messageId": msg_id}, ensure_ascii=False))
-        publish(
+        deliver(
             "[요약 실패] " + hint,
             "요약을 만들지 못했습니다(" + str(exc) + "). 아래는 가린 뒤 뽑은 필드입니다 — 원문 메일을 함께 보세요.\n\n"
             + json.dumps(fields, ensure_ascii=False, indent=1)
             + trailer,
+            msg_id,
         )
         return "failed"
 
     first = text.splitlines()[0].lstrip("#*- ").strip() or hint
     print(json.dumps({"kind": kind, "result": "ok", "inTokens": tin, "outTokens": tout, "messageId": msg_id}))
-    publish("[요약] " + first, text + trailer)
+    deliver("[요약] " + first, text + trailer, msg_id)
     return "ok"
 
 
