@@ -6,7 +6,7 @@
 #   - 라벨이 없는 하위 Application 이 하나라도 있으면 순서를 알 수 없으므로 아무것도 지우지 않고 멈춘다.
 #   - 삭제 전에 cascade finalizer(resources-finalizer.argocd.argoproj.io)를 붙인다 — Application 만 지워지고
 #     그 안의 자원(Gateway → ALB, NodePool → EC2)이 남는 일을 막는다.
-#   - 3단계(컨트롤러)를 지우기 전에 AWS 쪽에서 클러스터가 만든 자원(ALB · Karpenter EC2 · EBS)이 0개인지 확인한다.
+#   - 3단계(컨트롤러)를 지우기 전에 AWS 쪽에서 클러스터가 만든 자원(ALB · Karpenter EC2 · EBS · LBC 보안 그룹)이 0개인지 확인한다.
 #     컨트롤러가 사라지면 남은 자원을 지울 주체가 없기 때문이다. 기다려도 남으면 멈춘다(사람이 설계 19.7을 본다).
 # - kubectl 은 eks-temp-access.sh open 이 만든 kubeconfig 를 쓴다. 이 스크립트는 25-addons 자체는 지우지 않는다.
 set -euo pipefail
@@ -60,15 +60,19 @@ count_leftovers() {
     --query 'length(Reservations[].Instances[])' --output text)
   ebs=$(aws ec2 describe-volumes --filters "Name=tag:ebs.csi.aws.com/cluster,Values=true" \
     --query 'length(Volumes)' --output text)
-  echo "$albs $ec2 $ebs"
+  # LBC 가 만든 보안 그룹(공유 백엔드 SG 등, 태그 elbv2.k8s.aws/cluster). 마지막 ALB 가 지워진 뒤 LBC 가 조금 늦게 지운다 —
+  # 기다리지 않고 LBC(단계 3)를 지우면 주인 없이 남아 10-network 의 VPC 삭제가 DependencyViolation 으로 실패한다(2026-12-01, #154).
+  sg=$(aws ec2 describe-security-groups --filters "Name=tag:elbv2.k8s.aws/cluster,Values=$CLUSTER" \
+    --query 'length(SecurityGroups)' --output text)
+  echo "$albs $ec2 $ebs $sg"
 }
 
 wait_no_leftovers() {
   local c
   for _ in $(seq 1 40); do
-    read -r alb ec2 ebs <<< "$(count_leftovers)"
-    c="ALB $alb · Karpenter EC2 $ec2 · EBS $ebs"
-    if [ "$alb" = 0 ] && [ "$ec2" = 0 ] && [ "$ebs" = 0 ]; then
+    read -r alb ec2 ebs sg <<< "$(count_leftovers)"
+    c="ALB $alb · Karpenter EC2 $ec2 · EBS $ebs · LBC 보안 그룹 $sg"
+    if [ "$alb" = 0 ] && [ "$ec2" = 0 ] && [ "$ebs" = 0 ] && [ "$sg" = 0 ]; then
       echo "클러스터가 만든 AWS 자원 0개($c)"
       summary "| AWS 쪽 확인 | ✅ $c |"
       return 0
