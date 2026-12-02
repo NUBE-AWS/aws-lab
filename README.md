@@ -195,6 +195,33 @@ Remove-Item $f; Remove-Variable s
 - URL이 새면 Slack 앱 설정에서 Webhook을 지우고 새로 만든 뒤 다시 넣습니다. 5분 안에(캐시) 또는 옛 URL이 거부되는 즉시 새 값을 씁니다.
 - 들어갔는지 확인(값을 읽지 않음): `aws secretsmanager describe-secret --secret-id aws-lab-alerts/slack-webhook-url --query "length(VersionIdsToStages)"` → `1` 이상
 
+**주제별 채널(#203)** — 같은 비밀 하나에 JSON으로 Webhook 여러 개를 넣으면 경보 종류에 따라 채널이 나뉩니다. 비밀을 늘리지 않으므로 Terraform · IAM은 그대로이고, URL 한 줄만 넣어 두면 지금처럼 한 채널로 갑니다.
+
+| 키 | 받는 경보 |
+| :-- | :-- |
+| `security` | CloudTrail API 호출 · 콘솔 로그인 · GuardDuty · Access Analyzer · ECR 이미지 스캔 |
+| `cost` | AWS Budgets |
+| `ops` | CloudWatch 경보(RDS · Lambda 오류), 허용 목록 밖의 알 수 없는 경보, 그리고 키가 없거나 빈 주제 전부 |
+
+- 요약이 실패한 경보도 원래 주제 채널로 갑니다(보안 경보는 요약이 안 돼도 보안 채널에서 봐야 하므로).
+- `ops`가 없고 해당 주제도 없으면 Slack만 건너뜁니다. 메일은 주제와 관계없이 그룹 메일 하나로 갑니다.
+- Slack 쪽: 채널을 만들고 → Slack 앱 `aws-lab-alert-summary`의 **Incoming Webhooks → Add New Webhook** 에서 채널마다 하나씩 만듭니다.
+
+```powershell
+$h = [ordered]@{}
+foreach ($k in 'security','cost','ops') {
+  $s = Read-Host "$k Webhook URL (없으면 Enter)" -AsSecureString
+  $v = [Net.NetworkCredential]::new('', $s).Password
+  if ($v) { $h[$k] = $v.Trim() }
+}
+$f = New-TemporaryFile
+$h | ConvertTo-Json -Compress | Set-Content -NoNewline -Encoding ascii $f
+aws secretsmanager put-secret-value --secret-id aws-lab-alerts/slack-webhook-url --secret-string "file://$f" --query VersionId --output text
+Remove-Item $f; Remove-Variable h, s, v
+```
+
+- 확인: Lambda 로그의 `{"slack": "ok", "topic": "security", ...}` — 주제와 결과만 남고 URL은 남지 않습니다. JSON이 깨졌으면 `slack url invalid`입니다.
+
 ## 앱 비밀 값 넣기 (#80)
 
 `00-foundation/app-secrets.tf`는 업무 앱의 비밀을 **값 없이** 만듭니다(이름만). 값은 Terraform 밖에서 넣습니다 — Terraform으로 넣으면 상태 파일에 평문으로 남습니다.

@@ -376,5 +376,92 @@ class Slack(unittest.TestCase):
         self.assertEqual(sm.get_secret_value.call_count, 1)
 
 
+class SlackTopicTest(unittest.TestCase):
+    """주제별 채널(#203) — 비밀 하나에 JSON 으로 여러 Webhook."""
+
+    SEC = "https://hooks.slack.com/services/T/B/sec"
+    COST = "https://hooks.slack.com/services/T/B/cost"
+    OPS = "https://hooks.slack.com/services/T/B/ops"
+
+    def url_for(self, secret, topic):
+        with mock.patch.object(index, "_slack_secret", return_value=secret):
+            return index._slack_url(topic)
+
+    def test_topic_map(self):
+        self.assertEqual(index.slack_topic("GuardDuty Finding"), "security")
+        self.assertEqual(index.slack_topic("ECR Image Scan"), "security")
+        self.assertEqual(index.slack_topic("AWS Budgets"), "cost")
+        self.assertEqual(index.slack_topic("CloudWatch Alarm"), "ops")
+        self.assertEqual(index.slack_topic("처음 보는 종류"), "ops")
+
+    def test_plain_url_goes_everywhere(self):
+        for topic in ("security", "cost", "ops"):
+            self.assertEqual(self.url_for(self.OPS, topic), self.OPS)
+
+    def test_json_routes_by_topic(self):
+        secret = json.dumps({"security": self.SEC, "cost": self.COST, "ops": self.OPS})
+        self.assertEqual(self.url_for(secret, "security"), self.SEC)
+        self.assertEqual(self.url_for(secret, "cost"), self.COST)
+        self.assertEqual(self.url_for(secret, "ops"), self.OPS)
+
+    def test_missing_topic_falls_back_to_ops(self):
+        secret = json.dumps({"security": self.SEC, "cost": "", "ops": self.OPS})
+        self.assertEqual(self.url_for(secret, "cost"), self.OPS)
+
+    def test_no_topic_no_ops_skips(self):
+        self.assertIsNone(self.url_for(json.dumps({"security": self.SEC}), "cost"))
+        self.assertIsNone(self.url_for("", "security"))
+
+    def test_broken_json_is_invalid_not_logged(self):
+        out = io.StringIO()
+        with (
+            mock.patch.object(index, "_slack_secret", return_value='{"security": "' + self.SEC),
+            contextlib.redirect_stdout(out),
+        ):
+            self.assertEqual(index.send_slack("s", "b", "m", "security"), "invalid")
+        self.assertNotIn("hooks.slack.com", out.getvalue())
+        self.assertIn('"topic": "security"', out.getvalue())
+
+    def test_record_routes_to_kind_channel(self):
+        os.environ["SUMMARY_TOPIC_ARN"] = "arn:aws:sns:ap-northeast-2:" + ACC + ":aws-lab-alerts-summary"
+        secret = json.dumps({"security": self.SEC, "ops": self.OPS})
+        sent = []
+
+        def fake_open(req, timeout):
+            sent.append(req.full_url)
+
+            class R:
+                def __enter__(s): return s
+                def __exit__(s, *a): return False
+                def read(s, *a): return b"ok"
+            return R()
+
+        cases = [
+            ({"return_value": ("요약", 1, 2)}, self.SEC),          # 요약 성공 → 보안
+            ({"side_effect": index.SummaryError("x")}, self.SEC),  # 요약 실패도 보안
+        ]
+        for kw, want in cases:
+            sent.clear()
+            with (
+                mock.patch.object(index, "publish", lambda s, b: None),
+                mock.patch.object(index, "_call_claude", **kw),
+                mock.patch.object(index, "_slack_secret", return_value=secret),
+                mock.patch.object(index._slack_opener, "open", side_effect=fake_open),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                index.handle_record({"Message": json.dumps(cloudtrail("CreateUser")), "Timestamp": "t", "MessageId": "m"})
+            self.assertEqual(sent, [want])
+
+        sent.clear()  # 알 수 없는 경보 → ops
+        with (
+            mock.patch.object(index, "publish", lambda s, b: None),
+            mock.patch.object(index, "_slack_secret", return_value=secret),
+            mock.patch.object(index._slack_opener, "open", side_effect=fake_open),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            index.handle_record({"Message": json.dumps({"detail-type": "모름"}), "Timestamp": "t", "MessageId": "m"})
+        self.assertEqual(sent, [self.OPS])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -398,14 +398,31 @@ def slack_escape(text):
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def _slack_url():
-    """Webhook URL(없으면 None). 5분 캐시 — 빈 값도 캐시해 경보마다 Secrets Manager 를 부르지 않는다."""
+# 경보 종류 → Slack 주제(채널). 목록에 없는 종류 · 알 수 없는 경보는 ops.
+SLACK_TOPICS = {
+    "AWS API Call via CloudTrail": "security",
+    "AWS Console Signin via CloudTrail": "security",
+    "GuardDuty Finding": "security",
+    "Access Analyzer Finding": "security",
+    "ECR Image Scan": "security",
+    "AWS Budgets": "cost",
+    "CloudWatch Alarm": "ops",
+}
+SLACK_DEFAULT_TOPIC = "ops"
+
+
+def slack_topic(kind):
+    return SLACK_TOPICS.get(kind, SLACK_DEFAULT_TOPIC)
+
+
+def _slack_secret():
+    """비밀 원문(없으면 ""). 5분 캐시 — 빈 값도 캐시해 경보마다 Secrets Manager 를 부르지 않는다."""
     secret_id = os.environ.get("SLACK_SECRET_ID")
     if not secret_id:
-        return None
+        return ""
     now = time.time()
     if _slack_cache["value"] is not None and now - _slack_cache["at"] < KEY_TTL:
-        return _slack_cache["value"] or None
+        return _slack_cache["value"]
     try:
         value = _client("secretsmanager").get_secret_value(SecretId=secret_id)["SecretString"]
     except Exception as exc:
@@ -415,21 +432,46 @@ def _slack_url():
             raise
     value = (value or "").strip()
     _slack_cache.update(value=value, at=now)
-    return value or None
+    return value
 
 
-def send_slack(subject, body, msg_id):
+def _slack_url(topic=SLACK_DEFAULT_TOPIC):
+    """주제의 Webhook URL(없으면 None).
+
+    비밀 값은 두 형식을 받는다.
+    - URL 한 줄: 모든 경보가 그 채널로(예전 방식 그대로).
+    - JSON {"security": URL, "cost": URL, "ops": URL}: 주제별 채널. 주제 키가 없거나 비었으면 ops, ops 도 없으면 건너뜀.
+    """
+    raw = _slack_secret()
+    if not raw:
+        return None
+    if not raw.startswith("{"):
+        return raw
+    try:
+        urls = json.loads(raw)
+    except ValueError:
+        return "invalid"  # 깨진 JSON — 주소 검사에서 invalid 로 남는다(값은 로그에 남기지 않음)
+    if not isinstance(urls, dict):
+        return "invalid"
+    for key in (topic, SLACK_DEFAULT_TOPIC):
+        url = urls.get(key)
+        if isinstance(url, str) and url.strip():
+            return url.strip()
+    return None
+
+
+def send_slack(subject, body, msg_id, topic=SLACK_DEFAULT_TOPIC):
     """메일 발행 뒤에 부른다. 어떤 경우에도 예외를 올리지 않고 결과 문자열만 돌려준다."""
 
     def log(result, reason=None):
-        entry = {"slack": result, "messageId": msg_id}
+        entry = {"slack": result, "topic": topic, "messageId": msg_id}
         if reason:
             entry["reason"] = reason
         print(json.dumps(entry, ensure_ascii=False))
         return result
 
     try:
-        url = _slack_url()
+        url = _slack_url(topic)
     except Exception as exc:
         return log("failed", "비밀 읽기(" + type(exc).__name__ + ")")
     if not url:
@@ -452,10 +494,11 @@ def send_slack(subject, body, msg_id):
     return log("ok")
 
 
-def deliver(subject, body, msg_id):
-    """메일 먼저, 그다음 Slack. 메일 발행이 실패하면 예외가 올라가고 Slack 은 보내지 않는다."""
+def deliver(subject, body, msg_id, topic=SLACK_DEFAULT_TOPIC):
+    """메일 먼저(주제와 관계없이 한 그룹 메일), 그다음 주제 채널의 Slack.
+    메일 발행이 실패하면 예외가 올라가고 Slack 은 보내지 않는다."""
     publish(subject, body)
-    send_slack(subject, body, msg_id)
+    send_slack(subject, body, msg_id, topic)
 
 
 def handle_record(sns_msg):
@@ -489,12 +532,13 @@ def handle_record(sns_msg):
             + json.dumps(fields, ensure_ascii=False, indent=1)
             + trailer,
             msg_id,
+            slack_topic(kind),  # 요약만 실패한 것 — 보안 경보면 보안 채널에서 봐야 한다
         )
         return "failed"
 
     first = text.splitlines()[0].lstrip("#*- ").strip() or hint
     print(json.dumps({"kind": kind, "result": "ok", "inTokens": tin, "outTokens": tout, "messageId": msg_id}))
-    deliver("[요약] " + first, text + trailer, msg_id)
+    deliver("[요약] " + first, text + trailer, msg_id, slack_topic(kind))
     return "ok"
 
 
