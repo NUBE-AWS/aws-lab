@@ -137,6 +137,15 @@ CI 역할에는 명시적 거부가 붙어 있습니다(`00-foundation/ci-deny.t
 2. 프로토콜 `이메일`, 엔드포인트에 팀 그룹 메일 → 생성
 3. 받은 메일의 **Confirm subscription** 링크를 누름(누르기 전에는 「확인 대기 중」이라 메일이 오지 않음)
 
+**경보 요약(#173)** — 주제 `aws-lab-alerts-summary`도 같은 그룹 메일로 위 1~3을 한 번 합니다. 경보마다 Lambda `aws-lab-alert-summary`가 Claude로 만든 한국어 설명이 `[요약] …` 제목으로 옵니다. 원문 메일은 지금처럼 `aws-lab-alerts`로 따로 옵니다.
+
+- 요약은 **설명까지만**입니다. 심각도 · 대응 판단은 원문 메일을 기준으로 합니다(경보 안의 문자열로 요약이 조작될 수 있음).
+- 바깥(Anthropic)으로는 경보 종류별 허용 목록의 필드만 가려서 보냅니다. 계정 ID · IAM 사용자 이름 · IP · 액세스 키 ID는 보내지 않습니다.
+- 목록에 없는 종류는 `[요약] 알 수 없는 경보 — 원문 참고`, Anthropic 호출이 실패하면 `[요약 실패] …`(가린 필드만)로 옵니다.
+- 키는 `aws-lab/n8n/n8n/anthropic-api-key`(아래 「n8n 비밀」). API 요금은 AWS 크레딧이 아니라 Anthropic 계정 청구 — Anthropic 콘솔 월 한도를 걸어 둡니다.
+- 이 주제에는 Lambda 역할만 발행할 수 있습니다(가짜 요약 방지). 시험은 `aws-lab-alerts`에 발행합니다.
+- 단위 시험(네트워크 없음): `py -I -m unittest discover -s envs/dev/00-foundation/lambda/alert_summary -v`
+
 ## 앱 비밀 값 넣기 (#80)
 
 `00-foundation/app-secrets.tf`는 업무 앱의 비밀을 **값 없이** 만듭니다(이름만). 값은 Terraform 밖에서 넣습니다 — Terraform으로 넣으면 상태 파일에 평문으로 남습니다.

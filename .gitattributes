@@ -1,0 +1,2 @@
+# Lambda 소스는 LF 로 고정 — Windows(autocrlf)와 CI(Linux)에서 zip 해시가 같아야 plan 에 가짜 변경이 안 생긴다(#173).
+envs/**/lambda/** text eol=lf

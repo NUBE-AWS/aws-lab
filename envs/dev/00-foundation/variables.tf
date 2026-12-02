@@ -23,3 +23,10 @@ variable "github_sub_prefix" {
   type        = string
   default     = "repo:NUBE-AWS@361035027/aws-lab@1471481146"
 }
+
+# 경보 요약 Lambda(#173)가 부르는 Claude 모델. 작은 모델로 충분하다(경보 하나 · 출력 600토큰 상한).
+variable "alert_summary_model" {
+  description = "경보 요약에 쓸 Claude 모델 ID"
+  type        = string
+  default     = "claude-haiku-5-5"
+}

@@ -6,6 +6,11 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 6.0"
     }
+    # 경보 요약 Lambda 의 zip(#173)
+    archive = {
+      source  = "hashicorp/archive"
+      version = "~> 2.8.1"
+    }
   }
 
   # 공통 값(bucket · region · 잠금)은 ../backend.hcl 에서 받는다.

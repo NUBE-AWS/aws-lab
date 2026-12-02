@@ -20,3 +20,7 @@ backend.hcl
 
 # 개인 Claude 메모
 CLAUDE.local.md
+
+# Lambda zip(archive_file 이 plan 때 만듦, #173)
+**/.build/
+__pycache__/
