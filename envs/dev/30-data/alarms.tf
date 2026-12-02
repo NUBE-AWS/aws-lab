@@ -21,7 +21,7 @@ locals {
 resource "aws_cloudwatch_metric_alarm" "db_cpu_high" {
   for_each = local.db_alarm_targets
 
-  alarm_name        = "aws-lab-${each.value}-cpu-high"
+  alarm_name        = "${each.value}-cpu-high"
   alarm_description = "RDS ${each.value}: CPU average above 80% for 15 minutes (#187). Burst credits may run out and apps may time out."
 
   namespace           = "AWS/RDS"
@@ -40,7 +40,7 @@ resource "aws_cloudwatch_metric_alarm" "db_cpu_high" {
 resource "aws_cloudwatch_metric_alarm" "db_storage_low" {
   for_each = local.db_alarm_targets
 
-  alarm_name        = "aws-lab-${each.value}-storage-low"
+  alarm_name        = "${each.value}-storage-low"
   alarm_description = "RDS ${each.value}: free storage below 2 GiB (#187). Storage autoscaling is off; a full disk stops writes."
 
   namespace           = "AWS/RDS"

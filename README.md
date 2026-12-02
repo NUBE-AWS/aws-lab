@@ -135,8 +135,8 @@ CloudWatch 경보(#187) — ALARM 으로 바뀔 때만 옵니다(OK 복귀는 �
 
 | 경보 | 스택 | 조건 |
 | :-- | :-- | :-- |
-| `aws-lab-<DB 이름>-cpu-high`(PostgreSQL · MariaDB) | `30-data/alarms.tf` | CPU 평균 > 80%, 15분 연속 |
-| `aws-lab-<DB 이름>-storage-low`(PostgreSQL · MariaDB) | `30-data/alarms.tf` | 남은 저장 공간 < 2 GiB |
+| `<DB 식별자>-cpu-high`(`aws-lab-dev-pg` · `aws-lab-dev-maria`) | `30-data/alarms.tf` | CPU 평균 > 80%, 15분 연속 |
+| `<DB 식별자>-storage-low`(`aws-lab-dev-pg` · `aws-lab-dev-maria`) | `30-data/alarms.tf` | 남은 저장 공간 < 2 GiB |
 | `aws-lab-alert-summary-errors` | `00-foundation/alert-summary.tf` | 경보 요약 Lambda 실패 ≥ 1(5분) |
 
 그룹 메일을 바꾸거나 구독이 지워졌을 때만 아래를 다시 합니다. **주제 두 개(`aws-lab-alerts` · `aws-lab-alerts-summary`)에 각각** 합니다.
