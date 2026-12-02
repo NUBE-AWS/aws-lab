@@ -26,6 +26,11 @@ ALTER ROLE :"role" WITH LOGIN PASSWORD :'pw';
 GRANT :"role" TO CURRENT_USER;
 SELECT format('CREATE DATABASE %I OWNER %I', :'db', :'role')
  WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'db') \gexec
+-- 다른 앱 계정이 이 DB 에 접속하지 못하게 PUBLIC 의 CONNECT 를 뺀다(2026-12-02 n8n 거부 시험 — 같은 RDS 에서 n8n 계정이
+-- netbox DB 에 접속은 됐다, 표는 권한이 없어 안 보임). PostgreSQL 은 DB 를 만들 때 PUBLIC 에 CONNECT · TEMP 를 준다.
+-- - 소유 역할(APP_ROLE)은 소유자 권한으로 그대로 접속한다. 마스터 사용자는 위 GRANT 로 이 역할의 구성원이라 접속된다.
+-- - 몇 번 돌려도 같은 결과(이미 빠져 있으면 아무 일 없음). 비밀번호가 없는 문장이라 실패해도 로그에 비밀이 남지 않는다.
+SELECT format('REVOKE CONNECT, TEMPORARY ON DATABASE %I FROM PUBLIC', :'db') \gexec
 SQL
 # 새 값으로 접속 확인(설계 4.4 의 마지막 단계).
 PGPASSWORD="$(cat /work/app-password)"; export PGPASSWORD
