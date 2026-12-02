@@ -204,7 +204,11 @@ Remove-Item $f; Remove-Variable s
 | `cost` | AWS Budgets · 야간 점검 남은 과금 자원(#203) |
 | `ops` | CloudWatch 경보(RDS · Lambda 오류) · CI 실패(UP · DOWN · apply · 야간 점검) · RDS 이벤트 · AWS Health(#203), 허용 목록 밖의 알 수 없는 경보, 그리고 키가 없거나 빈 주제 전부 |
 
-- CI 실패 · 야간 점검 경보에는 실행 기록 · 이슈 링크가 붙습니다(이 저장소 주소 형식일 때만, Claude 에는 보내지 않음). 보내는 쪽(워크플로 · 규칙)은 #203 의 다음 PR에서 더합니다 — 그 전에는 이 종류가 오지 않습니다.
+- CI 실패 · 야간 점검 경보에는 실행 기록 · 이슈 링크가 붙습니다(이 저장소 주소 형식일 때만, Claude 에는 보내지 않음). 보내는 쪽(#203):
+  - RDS 이벤트 · AWS Health — EventBridge 규칙(`00-foundation/aws-events.tf`, 아래 감시 규칙 표)
+  - CI 실패 — `terraform-apply`(병합 apply · 수동 UP · 예약 UP) · `emergency-down` · `nightly-check` 가 실패하면 마지막 단계가 `.github/scripts/notify-alert.sh ci-failure` 로 발행. 늦게 온 예약을 버린 것 · 입력이 틀린 수동 실행은 알리지 않음
+  - 야간 점검 남은 자원 — `nightly-check` 가 이슈를 만든 뒤 종류 · 개수만 발행(`notify-alert.sh nightly-leftover`, 자원 ID 는 이슈에)
+  - 메시지 모양 확인: `notify-alert.sh <종류> --dry-run`(발행 안 함)
 
 - 요약이 실패한 경보도 원래 주제 채널로 갑니다(보안 경보는 요약이 안 돼도 보안 채널에서 봐야 하므로).
 - `ops`가 없고 해당 주제도 없으면 Slack만 건너뜁니다. 메일은 주제와 관계없이 그룹 메일 하나로 갑니다.

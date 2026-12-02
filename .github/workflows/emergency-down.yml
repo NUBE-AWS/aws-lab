@@ -49,6 +49,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      actions: read # 실패 경보에 실패한 단계 이름(#203)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -217,6 +218,27 @@ jobs:
           ROLE_ARN: ${{ secrets.AWS_APPLY_ROLE_ARN }}
           BASE_CIDRS: ${{ secrets.TF_VAR_CLUSTER_PUBLIC_ACCESS_CIDRS }}
         run: bash .github/scripts/eks-temp-access.sh close
+
+      # 실패 경보(#203) — DOWN 이 실패하면 밤새 요금이 나간다(12-01 VPC 삭제 실패). 원문 메일 + 요약 메일 · Slack(ops).
+      # - 반드시 위 「되돌리기」 뒤 — 알림이 되돌리기를 막지 않게. 알림 실패는 continue-on-error 로 넘긴다.
+      # - 자격 증명을 다시 받는다(destroy 가 길어 세션이 끝났을 수 있음).
+      - name: 실패 경보용 자격 증명(#203)
+        if: failure()
+        continue-on-error: true
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ secrets.AWS_APPLY_ROLE_ARN }}
+          role-session-name: gha-down-alert-${{ github.run_id }}
+          role-duration-seconds: 900
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+
+      - name: 실패 경보(#203)
+        if: failure()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/notify-alert.sh ci-failure
 
   # 입력이 틀렸거나 main 이 아니면 이유를 남긴다.
   refused:
