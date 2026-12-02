@@ -256,6 +256,7 @@ data "aws_iam_policy_document" "eventbridge_forward_assume" {
         module.login_us_west_2.rule_arns,
         module.login_eu_north_1.rule_arns,
         module.login_ap_southeast_2.rule_arns,
+        [aws_cloudwatch_event_rule.health_global.arn], # aws-events.tf(#203)
       )
     }
     condition {
@@ -303,6 +304,8 @@ data "aws_iam_policy_document" "eventbridge_sns_assume" {
         [aws_cloudwatch_event_rule.guardduty_finding.arn],
         [aws_cloudwatch_event_rule.access_analyzer_finding.arn], # access-analyzer.tf(#87)
         [aws_cloudwatch_event_rule.ecr_scan_finding.arn],        # ecr-scan.tf(#110)
+        [aws_cloudwatch_event_rule.rds_event.arn],               # aws-events.tf(#203)
+        [aws_cloudwatch_event_rule.health.arn],                  # aws-events.tf(#203)
       )
     }
     condition {

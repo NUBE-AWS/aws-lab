@@ -119,6 +119,7 @@ CI 역할에는 명시적 거부가 붙어 있습니다(`00-foundation/ci-deny.t
 | 바꾸는 것 | 파일 |
 |---|---|
 | plan · apply 역할(신뢰 정책 · 인라인 정책 · 정책 연결 · 삭제), OIDC 공급자 | `github-oidc.tf` |
+| 야간 점검 역할(신뢰 정책 · 인라인 정책 · 삭제) | `github-nightly.tf` |
 | 거부 문장 자체 | `ci-deny.tf` |
 | CloudTrail 추적 설정 · 중지 · 삭제 | `cloudtrail.tf` |
 | GuardDuty 탐지기 · 기능 켜고 끄기 | `guardduty.tf` |
@@ -343,6 +344,8 @@ Remove-Item $f; Remove-Variable s
 | `access-analyzer-change` | 분석기 삭제, 보관 규칙 만들기 · 고치기 · 지우기 · 적용, 결과 상태 바꾸기 |
 | `eks-access-change` | EKS 액세스 항목 · 액세스 정책, 클러스터 설정(공개 엔드포인트 허용 주소 · 로깅), Pod Identity 연결을 **CI 역할 · EKS 서비스 역할이 아닌 주체**가 바꿈(#111). 사람이 로컬에서 20-cluster를 apply하거나 Pod Identity를 시험해도 옵니다 |
 | `ecr-scan-finding` | ECR 기본 스캔 결과에 **CRITICAL 또는 HIGH**가 1건 이상(#110). 메일의 `repository-name` · `image-digest`로 `aws ecr describe-image-scan-findings`를 보고, 쓰는 이미지면 차트 · 이미지 판 올리기를 검토합니다(#128) |
+| `rds-event` | 이름이 `aws-lab-dev-`로 시작하는 RDS 인스턴스의 장애 조치 · 실패 · 저장 공간 부족 · 유지 보수 이벤트(#203, `aws-events.tf`). 생성 · 삭제 · 백업 이벤트는 매일 오므로 보내지 않습니다 |
+| `health` · `health-global` | AWS Health — 서비스 장애 · 예정 작업 · 계정 공지(#203). 글로벌 · 계정 전체 이벤트는 us-east-1 규칙이 서울로 넘깁니다 |
 
 - 본인이나 동료가 한 작업이면(예: 사람 apply로 `ci-deny.tf` 변경) 넘어갑니다. 아무도 하지 않은 작업이면 CloudTrail 이벤트 기록에서 주체 · 시각 · 원본 IP를 보고 이슈로 남깁니다.
 - `guardduty-disable`은 기능을 켜는 호출에도, `kms-key-disable`은 계정의 모든 키에도 맞습니다.

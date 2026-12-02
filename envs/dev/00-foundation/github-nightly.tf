@@ -1,4 +1,5 @@
 # 야간 점검 역할(#28) — 매일 23시(KST) 예약 워크플로가 과금 자원이 남았는지 조회만 한다(설계 7.4 · 8.3).
+# 쓰기는 하나뿐: 결과 · 점검 실패를 경보 주제 aws-lab-alerts 로 발행(#203, 아래 PublishAlertsOnly).
 #
 # 누가 받을 수 있나: 이 저장소의 main 브랜치에서 도는 실행(예약 실행의 sub 는 ref:refs/heads/main).
 # - 적용 역할(GitHubActionsApply)과 신뢰 조건이 같다. 신뢰 조건은 워크플로 파일을 구분하지 못하므로
@@ -52,6 +53,14 @@ data "aws_iam_policy_document" "github_nightly" {
       "rds:DescribeDBInstances",
     ]
     resources = ["*"]
+  }
+
+  # #203 — 남은 과금 자원 · 점검 실패를 경보 주제로 보낸다. 이 역할의 유일한 쓰기 권한이라 주제 하나 · Publish 만.
+  # 탈취돼도 할 수 있는 것은 가짜 경보 발행 정도(역할 변경은 ci-deny.tf 가 막고, 신뢰는 main 브랜치 실행으로 좁혀 있음).
+  statement {
+    sid       = "PublishAlertsOnly"
+    actions   = ["sns:Publish"]
+    resources = [aws_sns_topic.alerts.arn]
   }
 }
 
