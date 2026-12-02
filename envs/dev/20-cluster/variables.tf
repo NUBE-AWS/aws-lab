@@ -65,5 +65,6 @@ variable "addon_versions" {
 variable "enable_cloudwatch_observability" {
   description = "Container Insights 애드온(amazon-cloudwatch-observability)을 켤지(#189). 켜면 CloudWatch 지표 · 로그 요금이 나간다"
   type        = bool
-  default     = false
+  # 2026-12-02 「하루 켜서 비용 보기」(#189) — 다음 날 Cost Explorer 로 CloudWatch 청구를 보고 계속 켤지 정한다. 끄려면 false 로 되돌리는 PR.
+  default = true
 }
