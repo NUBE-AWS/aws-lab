@@ -394,6 +394,23 @@ aws accessanalyzer list-findings-v2 --region ap-northeast-2 \
   --filter '{"status":{"eq":["ACTIVE"]}}' --query 'findings[].[resourceType,resource]' --output table
 ```
 
+## 클러스터 설정 점검 — Kubescape (#213)
+
+켜진 클러스터를 외부 기준(NSA-CISA · MITRE ATT&CK · CIS EKS)으로 **한 번** 점검합니다. 클러스터 안쪽(RBAC · 파드 보안 · NetworkPolicy 빈틈)을 보며, AWS 계정 쪽은 Prowler(#213, 손두영)가 맡습니다. 상시 CI 연동은 하지 않습니다.
+
+```powershell
+# 처음 한 번 — Kubescape CLI 설치(https://kubescape.io/docs/install-cli/)
+iwr -useb https://raw.githubusercontent.com/kubescape/kubescape/master/install.ps1 | iex
+
+# 클러스터가 켜진 날(UP 뒤), PowerShell 7 에서
+.\scripts\kubescape-scan.ps1                       # 기준 3개, 보고서는 D:\k8s-template\stage5\scan-<날짜>\kubescape
+.\scripts\kubescape-scan.ps1 -Frameworks nsa       # 기준 하나만
+```
+
+- 읽기만 합니다. 결과를 Kubescape 클라우드로 보내지 않습니다(`--keep-local`). 이미지 취약점은 보지 않습니다(ECR 스캔이 맡음).
+- kubectl 현재 컨텍스트가 `aws-lab-dev` 가 아니거나 클러스터가 꺼져 있으면 멈춥니다.
+- **보고서는 공개하지 않습니다** — 자원 이름 · 약점이 들어 있어 저장소 안 경로에는 쓰지 못하게 막았습니다. #213 에는 화면 끝의 요약 표(기준 · 점수 · 실패 통제 수)와 분류(의도함 / 고칠 것 / 해당 없음)만 올립니다.
+
 ## ECR 캐시 저장소 정리 (#27)
 
 외부 이미지는 ECR pull-through cache로 받습니다. 캐시가 이미지를 처음 받을 때 만드는 저장소(`quay/…` · `ecr-public/…` · `k8s/…` · `ghcr/…`)는 **Terraform 상태 밖**이라 `00-foundation`을 지워도 남습니다. 저장 요금(GB당 월 0.10달러)이 들므로, 정리할 때는 사람이 지웁니다.
