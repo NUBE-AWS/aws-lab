@@ -21,9 +21,13 @@
 #   destroy 0 이 정상이다 — destroy 가 나오면 그사이 뭔가 섞였다는 뜻. 의도한 삭제 · 교체는 PR 병합(push)으로 적용한다.
 # - 대기 중에 취소된 병합을 다시 돌릴 때도 쓴다.
 #
-# 예약 실행(schedule) — 평일 08:00(KST) 자동 「켜기」(2026-12-01 문진중 결정):
+# 예약 실행(schedule) — 평일 아침(KST 07:17 예정) 자동 「켜기」(2026-12-01 문진중 결정, 12-02 시각 · 늦은 예약 처리 변경):
 # - 수동 실행(UP)과 똑같이 동작한다(00~30 전부 + 25-addons). 사람이 기다리는 시간을 없애려는 것.
-# - cron 은 UTC: 「0 23 * * 0-4」 = 일~목 23:00 UTC = 월~금 08:00 KST. GitHub 예약은 몰릴 때 수 분 ~ 20분가량 늦게 시작할 수 있다.
+# - cron 은 UTC: 「17 22 * * 0-4」 = 일~목 22:17 UTC = 월~금 07:17 KST. 매시 정각은 GitHub 예약이 가장 붐벼서 피했다.
+# - GitHub 예약은 제때 온다는 보장이 없다 — 늦게 오거나 빠질 수 있다. 이 저장소에서 nightly-check 가 7.5~14시간 늦었고,
+#   12-02 08:00 예약은 오지 않았다. 그래서 「되면 좋은 것」으로 보고, 오지 않으면 사람이 수동 실행(UP)한다.
+# - 늦게 온 예약은 버린다(schedule-gate): KST 월~금 07:00~09:59 에 시작한 것만 켠다. 저녁에 끈 뒤에
+#   늦은 예약이 와서 클러스터를 다시 만드는 일(밤새 요금)을 막는다. 버릴 때는 경고만 남기고 성공으로 끝낸다.
 # - 공휴일 · 쉬는 날 · 프로젝트 종료(2026-12-17) 뒤에는 저장소 변수 AUTO_UP 을 off 로 두면 돌지 않는다(Settings → Variables).
 # - 끄기(DOWN)는 지금처럼 사람이 emergency-down 으로 한다.
 
@@ -38,7 +42,7 @@ on:
       - "envs/dev/20-*/**"
       - "envs/dev/30-*/**"
   schedule:
-    - cron: "0 23 * * 0-4" # 월~금 08:00 KST
+    - cron: "17 22 * * 0-4" # 월~금 07:17 KST(정각은 붐벼서 피함)
   workflow_dispatch:
     inputs:
       confirm:
@@ -62,16 +66,42 @@ env:
   TF_INPUT: "0"
 
 jobs:
+  # 예약 실행이 제때 왔는지 본다(위 「늦게 온 예약은 버린다」). 예약이 아니면 건너뛴다.
+  schedule-gate:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    outputs:
+      on_time: ${{ steps.t.outputs.on_time }}
+    steps:
+      - id: t
+        run: |
+          set -euo pipefail
+          dow=$(TZ=Asia/Seoul date +%u)   # 1=월 … 7=일
+          hm=$(TZ=Asia/Seoul date +%H%M)
+          now=$(TZ=Asia/Seoul date '+%m-%d %H:%M')
+          if [ "$dow" -le 5 ] && [ "$hm" -ge 0700 ] && [ "$hm" -lt 1000 ]; then
+            echo "on_time=true" >> "$GITHUB_OUTPUT"
+            echo "예약 시작 $now KST — 제시간(월~금 07:00~09:59)"
+          else
+            echo "on_time=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::예약이 늦게 옴($now KST) — 켜지 않고 끝냄. 필요하면 수동 실행(UP)."
+            echo "| 예약 UP | ⚠️ 늦게 옴($now KST) — 켜지 않음 |" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   apply:
     name: apply
+    needs: schedule-gate
     # GitHubActionsApply 역할은 main 에서만 받을 수 있다. 다른 브랜치로 수동 실행하면 돌지 않는다.
     # 수동 실행은 UP 을 정확히 넣었을 때만(아니면 아래 refused 가 이유를 남긴다).
-    # 예약 실행은 저장소 변수 AUTO_UP 이 off 가 아닐 때만(공휴일 · 종료 뒤 멈춤 스위치).
+    # 예약 실행은 저장소 변수 AUTO_UP 이 off 가 아니고, schedule-gate 가 제시간이라고 했을 때만.
+    # !cancelled(): push · 수동 실행에서는 schedule-gate 가 건너뛰어지는데, 그래도 apply 가 돌게 한다.
     if: >-
-      github.ref == 'refs/heads/main' && (
+      !cancelled() && github.ref == 'refs/heads/main' && (
         github.event_name == 'push' ||
         inputs.confirm == 'UP' ||
-        (github.event_name == 'schedule' && vars.AUTO_UP != 'off')
+        (github.event_name == 'schedule' && vars.AUTO_UP != 'off' && needs.schedule-gate.outputs.on_time == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 100

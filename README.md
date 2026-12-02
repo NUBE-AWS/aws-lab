@@ -63,7 +63,7 @@ terraform apply
 | 언제 | 동작 | 비고 |
 |---|---|---|
 | 아침 켜기 | Actions → `terraform-apply` → Run workflow(main), 입력 `UP` | 00 → 10 → **20 · 30 동시**(#151) plan → apply. plan에 destroy(교체 포함)가 있으면 그 스택에서 멈춤. 30-data는 20-cluster 출력을 읽지 않음(DB 출처 = 사설 서브넷 대역) |
-| 아침 자동 켜기 | **평일 08:00(KST) 예약 실행**(`schedule`, cron `0 23 * * 0-4` UTC) — 수동 `UP`과 똑같이 동작. GitHub 예약은 수 분 ~ 20분가량 늦게 시작할 수 있음 | 공휴일 · 쉬는 날 · 종료(12-17) 뒤에는 저장소 변수 **`AUTO_UP` = `off`**(Settings → Secrets and variables → Actions → Variables)로 멈춤. 끄기는 지금처럼 사람이 |
+| 아침 자동 켜기 | **평일 07:17(KST) 예약 실행**(`schedule`, cron `17 22 * * 0-4` UTC) — 수동 `UP`과 똑같이 동작. GitHub 예약은 제때 온다는 보장이 없어 몇 시간 늦거나 빠질 수 있음 → **KST 월~금 07:00~09:59에 시작한 것만 켜고** 늦게 온 것은 경고만 남기고 버림. 오지 않으면 수동 `UP` | 공휴일 · 쉬는 날 · 종료(12-17) 뒤에는 저장소 변수 **`AUTO_UP` = `off`**(Settings → Secrets and variables → Actions → Variables)로 멈춤. 끄기는 지금처럼 사람이 |
 | 켤 때(25-addons) | **`UP`이 30 다음에 함께 적용**(#93) — 실행 중에만 EKS API를 열고(러너 IP `/32` · 적용 역할 임시 액세스 항목) 끝나면 되돌림 | Argo CD · 루트 Application. 로컬에서 직접 할 때는 `envs/dev/25-addons/README.md` |
 | 끌 때(25-addons) | **`DOWN`이 맨 앞에서 함께 정리**(#93) — 임시 허용 → 설계 8.3 1항(루트 자동 동기화 끄기 → 하위 Application 단계별 삭제 · AWS 쪽 0개 확인) → `25-addons` destroy | 8.3 1항이 멈추면 30 · 20 · 10도 지우지 않음(사람이 확인, 가이드 19.7) |
 | 작업 뒤 끄기 | Actions → `emergency-down` → Run workflow(main), 입력 `DOWN` | **30 · 20 동시** → 10 삭제(#151). 그 전에 PVC 삭제(20-cluster README) |
