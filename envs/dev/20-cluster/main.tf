@@ -113,7 +113,8 @@ module "eks" {
     "karpenter.sh/discovery" = var.cluster_name
   }
 
-  addons = {
+  # 관측 애드온(Container Insights)은 스위치로 켤 때만 합쳐진다(cloudwatch-observability.tf, #189).
+  addons = merge({
     vpc-cni = {
       addon_version  = var.addon_versions["vpc-cni"]
       before_compute = true # 노드보다 먼저 — 노드가 처음부터 네트워크 정책 설정으로 뜬다
@@ -158,7 +159,7 @@ module "eks" {
         tolerations = [{ key = "CriticalAddonsOnly", operator = "Exists" }]
       })
     }
-  }
+  }, local.cwo_addon)
 
   # 사람의 액세스 항목 — 대상은 access.tf(IAM 그룹 aws-lab-admins 멤버, #50).
   access_entries = {

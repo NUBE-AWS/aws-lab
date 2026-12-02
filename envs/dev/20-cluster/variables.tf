@@ -50,10 +50,20 @@ variable "addon_versions" {
     #   aws eks describe-addon-versions --addon-name metrics-server --kubernetes-version 1.37
     #     --query 'addons[0].addonVersions[?compatibilities[0].defaultVersion].addonVersion'
     metrics-server = "v0.9.1-eksbuild.2"
+    # 2026-12-02 조회(EKS 1.37 기본 판, #189 — 스위치를 켤 때만 쓰임):
+    #   aws eks describe-addon-versions --addon-name amazon-cloudwatch-observability --kubernetes-version 1.37
+    amazon-cloudwatch-observability = "v8.0.1-eksbuild.1"
   }
 
   validation {
     condition     = alltrue([for k, v in var.addon_versions : !startswith(v, "PLACEHOLDER")])
     error_message = "addon_versions 에 자리표시(PLACEHOLDER) 판이 남아 있습니다. describe-addon-versions 로 조회한 판을 넣습니다."
   }
+}
+
+# 관측 애드온 스위치(#189, 설계 3.2) — cloudwatch-observability.tf
+variable "enable_cloudwatch_observability" {
+  description = "Container Insights 애드온(amazon-cloudwatch-observability)을 켤지(#189). 켜면 CloudWatch 지표 · 로그 요금이 나간다"
+  type        = bool
+  default     = false
 }
