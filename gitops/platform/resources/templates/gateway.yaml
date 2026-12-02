@@ -3,7 +3,7 @@
 #   instance」(2026-12-01 kubectl explain) → 기본값 그대로면 노드 포트 대상이 되어, 공개 서브넷 대역만 받는 앱의
 #   NetworkPolicy(설계 5.1)와 맞지 않는다. 그래서 ip 를 명시한다(설계 3.7 5단계 「확인 못 함」 해소).
 # - LoadBalancerConfiguration: 인터넷 쪽(기본값 internal 이라 명시), 접속 주소는 두 사람의 주소만(allowedCidrs —
-#   25-addons 변수 검증이 빈 목록 · 0.0.0.0/0 을 거부), HTTPS 443 + ACM 인증서(*.aws.nube.it.kr, #94).
+#   25-addons 변수 검증이 빈 목록 · 0.0.0.0/0 을 거부), HTTPS 443 + ACM 인증서(*.aws.nube.it.kr, #94) + TLS 1.2 이상(#213).
 # - Gateway: 리스너 하나 — *.aws.nube.it.kr, 보안 등급 라벨이 붙은 네임스페이스의 경로만 받는다(설계 4.3 3번 통제).
 #   Argo CD 전용 리스너는 넣지 않는다 — Argo CD 의 Cognito 로그인 설정이 따로 필요해 이번 범위 밖(가이드 17.3, #136).
 # - ⚠️ 이 Gateway 가 생기면 ALB 요금이 시작된다(켜 둔 시간만). DOWN 단계 2 에서 지워져 ALB 가 정리된다(설계 8.3).
@@ -31,6 +31,9 @@ spec:
   listenerConfigurations:
     - protocolPort: HTTPS:443
       defaultCertificate: {{ required "certificateArn 이 비어 있습니다(25-addons 값 — 25-addons 를 먼저 적용)" .Values.certificateArn | quote }}
+      # TLS 1.2 · 1.3 만(#213 Service Screener 2026-12-02: 지정이 없어 기본 ELBSecurityPolicy-2016-08 — TLS 1.0 · 1.1 허용이었음).
+      # AWS 가 새 로드 밸런서에 권장하는 정책. 접속하는 쪽은 사람 브라우저(두 사람의 주소만)라 옛 클라이언트 호환은 필요 없다.
+      sslPolicy: ELBSecurityPolicy-TLS13-1-2-2021-06
   defaultTargetGroupConfiguration:
     name: default-ip
 ---
