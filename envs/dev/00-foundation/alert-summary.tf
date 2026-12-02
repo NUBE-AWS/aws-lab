@@ -219,3 +219,25 @@ resource "aws_sns_topic_subscription" "alert_summary" {
 
   depends_on = [aws_lambda_permission.alert_summary_sns]
 }
+
+# ── Lambda 자체 실패 경보(#187 · #180 B안) ─────────────────────────
+# 함수 안에서 처리하지 못한 실패(요약 주제 발행 실패 · 60초 초과 등, #180 표 2 · 5)를 「Lambda 실패」 경보로 안다.
+# - 보내는 곳은 aws-lab-alerts — 원문 메일은 이 Lambda 와 상관없이 구독자에게 바로 간다. 이 경보가 다시 Lambda 를 불러
+#   또 실패해도 경보 상태가 이미 ALARM 이라 새 알림은 없다(무한 반복 없음).
+# - ALARM 으로 바뀔 때만 보낸다. 실패 이유는 로그 그룹 /aws/lambda/aws-lab-alert-summary(7일)에서 본다.
+resource "aws_cloudwatch_metric_alarm" "alert_summary_errors" {
+  alarm_name        = "aws-lab-alert-summary-errors"
+  alarm_description = "Alert-summary Lambda failed at least once in 5 minutes (#187, #180). Original alert mails are unaffected; check the function log."
+
+  namespace           = "AWS/Lambda"
+  metric_name         = "Errors"
+  dimensions          = { FunctionName = aws_lambda_function.alert_summary.function_name }
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  threshold           = 1
+  treat_missing_data  = "notBreaching"
+
+  alarm_actions = [aws_sns_topic.alerts.arn]
+}

@@ -131,6 +131,14 @@ CI 역할에는 명시적 거부가 붙어 있습니다(`00-foundation/ci-deny.t
 
 `00-foundation`이 만든 SNS 주제 `aws-lab-alerts`로 CloudWatch 경보 · Budgets 알림 · 감시 규칙(#44)이 옵니다. **팀 그룹 메일 하나**가 이 주제를 구독해 두 사람이 함께 받습니다(이미 구독 확인됨). 메일 주소는 공개 저장소에 둘 수 없어 구독은 Terraform 밖에서 만듭니다(#26).
 
+CloudWatch 경보(#187) — ALARM 으로 바뀔 때만 옵니다(OK 복귀는 안 옴). 상태는 `aws cloudwatch describe-alarms --alarm-name-prefix aws-lab- --query "MetricAlarms[].[AlarmName,StateValue]" --output table`.
+
+| 경보 | 스택 | 조건 |
+| :-- | :-- | :-- |
+| `aws-lab-<DB 이름>-cpu-high`(PostgreSQL · MariaDB) | `30-data/alarms.tf` | CPU 평균 > 80%, 15분 연속 |
+| `aws-lab-<DB 이름>-storage-low`(PostgreSQL · MariaDB) | `30-data/alarms.tf` | 남은 저장 공간 < 2 GiB |
+| `aws-lab-alert-summary-errors` | `00-foundation/alert-summary.tf` | 경보 요약 Lambda 실패 ≥ 1(5분) |
+
 그룹 메일을 바꾸거나 구독이 지워졌을 때만 아래를 다시 합니다.
 
 1. 콘솔 → SNS → 주제 → `aws-lab-alerts` → **구독 생성**
