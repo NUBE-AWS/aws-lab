@@ -442,6 +442,7 @@ iwr -useb https://raw.githubusercontent.com/kubescape/kubescape/master/install.p
 
 - 읽기만 합니다. 결과를 Kubescape 클라우드로 보내지 않습니다(`--keep-local`). 이미지 취약점은 보지 않습니다(ECR 스캔이 맡음).
 - kubectl 현재 컨텍스트가 `aws-lab-dev` 가 아니거나 클러스터가 꺼져 있으면 멈춥니다.
+- `cis-eks-t1.7.0` 은 AWS 쪽 자료(EKS · ECR · IAM 정책별 연결)도 모아 **약 8분** 걸립니다(`aws login` 자격 증명 사용). 「Downloading cloud resources…」에서 멈춘 듯 보여도 기다립니다. `nsa` · `mitre` 는 1분 안.
 - **보고서는 공개하지 않습니다** — 자원 이름 · 약점이 들어 있어 저장소 안 경로에는 쓰지 못하게 막았습니다. #213 에는 화면 끝의 요약 표(기준 · 점수 · 실패 통제 수)와 분류(의도함 / 고칠 것 / 해당 없음)만 올립니다.
 
 ## ECR 캐시 저장소 정리 (#27)

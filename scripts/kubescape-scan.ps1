@@ -57,6 +57,9 @@ if ($outFull.StartsWith($repoRoot, [System.StringComparison]::OrdinalIgnoreCase)
 New-Item -ItemType Directory -Force -Path $outFull | Out-Null
 
 $env:KS_SKIP_UPDATE_CHECK = 'true'
+# cis-eks 는 클러스터 밖 AWS 자료(EKS 설명 · ECR 저장소 · IAM 정책별 연결)도 모은다 — 사람의 AWS 자격 증명(aws login)을 쓰고,
+# 리전이 없으면 서울로. IAM 정책을 하나씩 조회해 이 기준만 약 8분 걸린다(2026-12-02 첫 실행: nsa · mitre 는 1분 안).
+if (-not $env:AWS_REGION) { $env:AWS_REGION = 'ap-northeast-2' }
 
 Write-Host "kubescape $(kubescape version 2>&1 | Select-Object -First 1)"
 Write-Host "대상: $Context  /  보고서: $outFull"
@@ -64,7 +67,7 @@ Write-Host "대상: $Context  /  보고서: $outFull"
 # 4) 기준마다 점검. --format 에 여러 형식을 주면 --output 은 파일 이름의 바탕이 된다.
 $summary = foreach ($fw in $Frameworks) {
     $base = Join-Path $outFull $fw
-    Write-Host "`n== $fw 점검 중 …"
+    Write-Host "`n== $fw 점검 중 …$(if ($fw -like 'cis-eks*') { ' (AWS IAM 조회로 약 8분)' })"
     $started = Get-Date
     kubescape scan framework $fw `
         --kube-context $Context `
