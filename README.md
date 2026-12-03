@@ -300,6 +300,22 @@ Remove-Item $f; Remove-Variable s
 - 바꾸고 싶으면 다시 넣어도 됩니다 — 다음 새 설치(다음 UP) 때부터 새 값이 적용됩니다.
 - 들어갔는지 확인(값을 읽지 않음): `aws secretsmanager describe-secret --secret-id aws-lab/glpi/glpi/admin --query "length(VersionIdsToStages)"` → `1` 이상
 
+### GLPI Agent 인벤토리 인증 (#222)
+
+PC 의 GLPI Agent 가 인벤토리를 보낼 때 쓰는 **Basic 인증** 값입니다. GLPI 는 매일 새로 설치되므로 기동 때 이 값으로 인벤토리를 켜고 인증을 설정합니다. **비어 있으면 인벤토리를 켜지 않을 뿐 GLPI 는 정상 기동합니다.** 같은 로그인 · 비밀번호를 PC 의 GLPI Agent 설정에 넣습니다.
+
+```powershell
+$login = "glpi-agent"                                          # 사람 계정과 겹치지 않는 이름
+$s = Read-Host "GLPI Agent 비밀번호" -AsSecureString           # 입력이 화면에 보이지 않음
+$f = New-TemporaryFile
+@{ login = $login; password = [Net.NetworkCredential]::new('', $s).Password } | ConvertTo-Json -Compress | Set-Content -NoNewline -Encoding utf8NoBOM $f
+aws secretsmanager put-secret-value --secret-id aws-lab/glpi/glpi/agent --secret-string "file://$f" --query VersionId --output text
+Remove-Item $f; Remove-Variable s
+```
+
+- 비밀번호는 무작위 24자 이상 권장(사람이 로그인하는 값이 아님 — 비밀번호 관리자에 보관하고 Agent 설정에만 씀).
+- 값을 바꾸면 다음 GLPI 기동(다음 UP 또는 파드 재시작)부터 적용되고, PC 의 Agent 설정도 같이 바꿔야 합니다.
+
 ### GLPI Agent 설치 · 자동 수집 (#222)
 
 비밀 `aws-lab/glpi/glpi/agent` 에 값이 들어 있으면 GLPI 가 기동 때 인벤토리를 켜고 Basic 인증을 건다(`gitops/apps/glpi/files/start.sh` 4단계). 에이전트는 **Cognito 없이 받는 경로 두 개**(`/Inventory` · `/front/inventory.php`)로만 보낸다 — 나머지 GLPI 화면은 그대로 Cognito.
