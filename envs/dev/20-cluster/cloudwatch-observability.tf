@@ -12,7 +12,11 @@
 # - 정책 예외: amazon-cloudwatch 네임스페이스는 이미 security-tier 예외 목록에 있다(gitops/policies). PSA 라벨은 붙이지 않는다 —
 #   수집기가 hostPath(노드 로그 · /proc)를 써서 restricted 를 통과하지 못한다(kube-system 과 같은 이유).
 #   확인 필요(켜는 날): 애드온 이미지가 레지스트리 정책의 EKS 애드온 레지스트리(602401143452) 안에 있는지 — 아니면 파드가 거부된다.
-# - 테인트: tolerations 기본값이 모든 테인트를 견딘다(설정 스키마 기본 [{key:"", operator:Exists}]) → 시스템 노드에도 뜬다. 적지 않는다.
+# - 테인트(2026-12-03 정정): 최상위 tolerations 기본값([{key:"", operator:Exists}])은 수집기(DaemonSet)에 적용되지만,
+#   operator(controller-manager Deployment)는 manager.tolerations(기본 [])를 따른다 — 시스템 노드(CriticalAddonsOnly)에 못 올라간다.
+#   12-02 에 켰을 때는 Karpenter 앱 노드(테인트 없음)가 이미 있어 드러나지 않았고, 12-03 새 UP 에서는 20-cluster 단계에
+#   시스템 노드뿐이라 애드온이 DEGRADED(「2 node(s) had untolerated taint(s)」) → 생성 20분 시간 초과로 UP 실패.
+#   그래서 manager 에만 coredns · metrics-server 와 같은 toleration 을 준다(최상위 tolerations 는 기본값 그대로 — 덮어쓰지 않음).
 
 locals {
   cwo_namespace       = "amazon-cloudwatch"
@@ -24,6 +28,8 @@ locals {
       addon_version = var.addon_versions["amazon-cloudwatch-observability"]
       configuration_values = jsonencode({
         applicationSignals = { enabled = false }
+        # operator 가 시스템 노드에 뜨게(위 「테인트」). 키는 v8.0.1 설정 스키마의 manager.tolerations(2026-12-03 조회).
+        manager = { tolerations = [{ key = "CriticalAddonsOnly", operator = "Exists" }] }
       })
       pod_identity_association = [{
         role_arn        = aws_iam_role.cwo[0].arn
