@@ -47,6 +47,14 @@ module "vpc" {
 # S3 게이트웨이 엔드포인트(무료). ECR 이미지 계층 등 S3 트래픽이 NAT 를 거치지 않는다.
 # 노드 서브넷(private)의 라우팅 테이블에만 연결한다. DB 서브넷의 RDS 는 이 경로를 쓰지 않는다(설계 3.1, #43).
 # 인터페이스 엔드포인트는 시간당 과금이라 두지 않는다(설계 3.1).
+#
+# 엔드포인트 정책(#213 Prowler 2026-12-03: 기본값 「모든 계정 · 모든 버킷」 → 좁힘). 노드 · 파드가 이 엔드포인트로 닿는 S3 를 둘로 제한한다.
+# 1) ECR 이미지 계층 — ECR 문서(vpc-endpoints, 「Create the Amazon S3 gateway endpoint」)가 명시한 버킷
+#    arn:aws:s3:::prod-<리전>-starport-layer-bucket/* 의 s3:GetObject. 우리 계정의 ECR(캐시)도, EKS 애드온 레지스트리도
+#    계층은 이 버킷에서 받는다.
+# 2) 이 계정 소유 버킷(aws:ResourceAccount) — 지금 클러스터 안에서 S3 를 쓰는 구성 요소는 없지만, 앞으로 쓸 우리 버킷은 막지 않는다.
+# 이 밖의 S3(다른 계정 · 공개 버킷)는 이 엔드포인트로 거부된다 — 노드 서브넷의 S3 경로는 이 엔드포인트를 지나므로 NAT 로 돌아가지 않는다.
+# 막히면: 파드 이미지 pull 실패(ImagePullBackOff, 「403 … VPC endpoint」)로 드러난다 → 필요한 버킷을 문서로 확인해 1) 에 더한다.
 module "vpc_endpoints" {
   source  = "terraform-aws-modules/vpc/aws//modules/vpc-endpoints"
   version = "~> 6.9"
@@ -58,7 +66,39 @@ module "vpc_endpoints" {
       service         = "s3"
       service_type    = "Gateway"
       route_table_ids = module.vpc.private_route_table_ids
+      policy          = data.aws_iam_policy_document.s3_endpoint.json
       tags            = { Name = "${local.name}-s3" }
+    }
+  }
+}
+
+data "aws_caller_identity" "current" {}
+
+data "aws_iam_policy_document" "s3_endpoint" {
+  statement {
+    sid    = "EcrImageLayers"
+    effect = "Allow"
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+    actions   = ["s3:GetObject"]
+    resources = ["arn:aws:s3:::prod-${var.region}-starport-layer-bucket/*"]
+  }
+
+  statement {
+    sid    = "ThisAccountBuckets"
+    effect = "Allow"
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+    actions   = ["s3:*"]
+    resources = ["*"]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceAccount"
+      values   = [data.aws_caller_identity.current.account_id]
     }
   }
 }
