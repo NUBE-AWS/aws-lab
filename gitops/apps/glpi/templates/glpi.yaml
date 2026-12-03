@@ -81,6 +81,7 @@ spec:
             - {name: apache-lock, mountPath: /var/lock/apache2}
             - {name: rds-ca, mountPath: /etc/rds-ca, readOnly: true}
             - {name: admin, mountPath: /run/secrets/glpi, readOnly: true}
+            - {name: agent, mountPath: /run/secrets/glpi-agent, readOnly: true} # #222, 없어도 기동(optional)
             - {name: config, mountPath: /opt/aws-lab/start.sh, subPath: start.sh, readOnly: true}
             - {name: config, mountPath: /etc/supervisor/supervisord.conf, subPath: supervisord.conf, readOnly: true}
             - {name: config, mountPath: /usr/local/etc/php/conf.d/zzz-aws-lab.ini, subPath: zzz-aws-lab.ini, readOnly: true}
@@ -114,6 +115,11 @@ spec:
             secretName: glpi-secrets
             items:
               - {key: admin_password, path: admin_password}
+        # GLPI Agent Basic 인증(#222) — Secret 이 없으면(값이 비어 있으면) 빈 디렉터리로 붙고 시작 스크립트가 인벤토리를 끈다.
+        - name: agent
+          secret:
+            secretName: glpi-agent
+            optional: true
         - name: config
           configMap: {name: glpi-config}
 ---

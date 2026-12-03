@@ -30,6 +30,31 @@ spec:
         - name: glpi
           port: 8080
 ---
+# GLPI Agent 인벤토리 경로(#222) — 이 규칙만 Cognito 로그인 없이 받는다(에이전트는 브라우저 로그인을 못 한다).
+# - 주소 두 개만 정확히 일치(Exact): /Inventory(GLPI 12 경로) · /front/inventory.php(옛 경로, Agent 문서의 기본 예) — 나머지 화면은 위 glpi 규칙(Cognito).
+#   Gateway API 우선순위상 Exact 가 위 규칙(경로 조건 없음 = 접두어 /)보다 먼저다 — 병합 뒤 ALB 리스너 규칙 순서로 확인.
+# - 겹: ALB 보안 그룹(두 사람의 /32) · TLS 1.2+(#217) · GLPI 인벤토리 Basic 인증(files/start.sh 4단계, 비밀 aws-lab/glpi/glpi/agent).
+# - Kyverno httproute-login-filter 가 이 이름 · 네임스페이스 · 경로 · 백엔드일 때만 예외로 받는다(platform/resources/templates/login.yaml).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: glpi-agent
+  namespace: glpi
+spec:
+  parentRefs:
+    - name: public
+      namespace: gateway
+      sectionName: https
+  hostnames:
+    - {{ .Values.host }}
+  rules:
+    - matches:
+        - path: {type: Exact, value: /Inventory}
+        - path: {type: Exact, value: /front/inventory.php}
+      backendRefs:
+        - name: glpi
+          port: 8080
+---
 apiVersion: gateway.k8s.aws/v1
 kind: TargetGroupConfiguration
 metadata:

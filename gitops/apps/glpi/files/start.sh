@@ -62,5 +62,45 @@ for pair in tech:tech normal:normal post-only:postonly; do
 done
 echo "[aws-lab] tech, normal, post-only: default passwords replaced"
 
+# 4) GLPI Agent 인벤토리(#222) — Secret glpi-agent(선택)가 있으면 인벤토리를 켜고 Basic 인증을 건다. 없으면 끈다.
+#    GLPI 는 매일 새로 설치되어 인벤토리 설정이 기본값(꺼짐)으로 돌아가므로 기동 때마다 맞춘다.
+#    - 비밀번호는 GLPI 키(GLPI_CONFIG_DIR/glpicrypt.key)로 암호화해 glpi_configs 에 넣는다 — GLPI 가 Conf 에서 복호화해 비교한다
+#      (src/Glpi/Inventory/Conf.php, GLPI 12.0.2). 평문은 파일 → php(getenv 로 경로만) → 암호문으로만 지나간다.
+#    - SQL 은 표준 입력으로 보낸다(명령줄 인자에 값이 남지 않게). 로그인은 문자 집합을 제한해 SQL 에 그대로 넣어도 안전하게.
+#    - 적용 뒤 DB 에서 다시 읽어 복호화한 값이 파일과 같은지 확인한다. 실패하면 기동하지 않는다(엉뚱한 인증으로 열리지 않게).
+#    - 에이전트 경로(/Inventory · /front/inventory.php)만 Cognito 없이 받는다(templates/httproute.yaml glpi-agent).
+q_in() {
+  MYSQL_PWD="$GLPI_DB_PASSWORD" mysql --host "$GLPI_DB_HOST" --port "$GLPI_DB_PORT" --user "$GLPI_DB_USER" \
+    --ssl --ssl-ca "$GLPI_DB_SSL_CA" --ssl-verify-server-cert \
+    --batch --skip-column-names --database "$GLPI_DB_NAME"
+}
+AGENT_DIR=/run/secrets/glpi-agent
+if [ -s "$AGENT_DIR/login" ] && [ -s "$AGENT_DIR/password" ]; then
+  AGENT_LOGIN="$(cat "$AGENT_DIR/login")"
+  [[ "$AGENT_LOGIN" =~ ^[A-Za-z0-9._-]{3,64}$ ]] || { echo "[aws-lab] glpi-agent login must match [A-Za-z0-9._-]{3,64}" >&2; exit 1; }
+  AGENT_PW_LEN="$(wc -c < "$AGENT_DIR/password")"
+  [ "$AGENT_PW_LEN" -ge 16 ] || { echo "[aws-lab] glpi-agent password must be at least 16 characters" >&2; exit 1; }
+  ENC="$(PWF="$AGENT_DIR/password" php -r 'require "vendor/autoload.php"; echo (new GLPIKey(getenv("GLPI_CONFIG_DIR")))->encrypt(file_get_contents(getenv("PWF")));')"
+  [[ "$ENC" =~ ^[A-Za-z0-9+/=]+$ ]] || { echo "[aws-lab] glpi-agent password encryption failed" >&2; exit 1; }
+  q_in <<SQL
+UPDATE glpi_configs SET value = '1' WHERE context = 'inventory' AND name = 'enabled_inventory';
+UPDATE glpi_configs SET value = 'basic_auth' WHERE context = 'inventory' AND name = 'auth_required';
+UPDATE glpi_configs SET value = '$AGENT_LOGIN' WHERE context = 'inventory' AND name = 'basic_auth_login';
+UPDATE glpi_configs SET value = '$ENC' WHERE context = 'inventory' AND name = 'basic_auth_password';
+SQL
+  unset ENC
+  got="$(echo "SELECT CONCAT_WS('|', (SELECT value FROM glpi_configs WHERE context='inventory' AND name='enabled_inventory'), (SELECT value FROM glpi_configs WHERE context='inventory' AND name='auth_required'), (SELECT value FROM glpi_configs WHERE context='inventory' AND name='basic_auth_login'))" | q_in)"
+  [ "$got" = "1|basic_auth|$AGENT_LOGIN" ] || { echo "[aws-lab] glpi-agent: inventory settings did not take effect" >&2; exit 1; }
+  STORED="$(echo "SELECT value FROM glpi_configs WHERE context='inventory' AND name='basic_auth_password'" | q_in)"
+  STORED="$STORED" PWF="$AGENT_DIR/password" php -r 'require "vendor/autoload.php"; exit((new GLPIKey(getenv("GLPI_CONFIG_DIR")))->decrypt(getenv("STORED")) === file_get_contents(getenv("PWF")) ? 0 : 1);' \
+    || { echo "[aws-lab] glpi-agent: stored password does not match" >&2; exit 1; }
+  unset STORED AGENT_PW_LEN
+  echo "[aws-lab] inventory: enabled, basic_auth (login $AGENT_LOGIN)"
+else
+  printf "UPDATE glpi_configs SET value = '0' WHERE context = 'inventory' AND name = 'enabled_inventory';\n" | q_in
+  echo "[aws-lab] inventory: disabled (no glpi-agent secret)"
+fi
+php bin/console cache:clear > /dev/null 2>&1 || true   # 설정 캐시를 비워 바뀐 인벤토리 설정이 바로 보이게
+
 unset ADMIN_PW
 exec /usr/bin/supervisord -c /etc/supervisor/supervisord.conf
