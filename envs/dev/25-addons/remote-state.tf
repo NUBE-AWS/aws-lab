@@ -53,7 +53,7 @@ locals {
   cognito_domain           = local.foundation.cognito_domain
   db_address               = data.terraform_remote_state.data.outputs.db_address
   master_user_secret_arn   = data.terraform_remote_state.data.outputs.master_user_secret_arn
-  # 2차 GLPI 의 MariaDB(#148). try 없음: 30-data 에 출력이 없으면 plan 이 멈춘다(빈 값으로 넘어가 DB 계정 Job 이 실패하는 것보다 낫다).
+  # GLPI 의 MariaDB(#148). try 없음: 30-data 에 출력이 없으면 plan 이 멈춘다(빈 값으로 넘어가 DB 계정 Job 이 실패하는 것보다 낫다).
   mariadb_address                = data.terraform_remote_state.data.outputs.mariadb_address
   mariadb_master_user_secret_arn = data.terraform_remote_state.data.outputs.mariadb_master_user_secret_arn
 

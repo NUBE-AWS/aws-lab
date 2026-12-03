@@ -1,4 +1,4 @@
-# wave 60 — 하위 Application netbox: 1차 업무 앱(가이드 17.7 5단계, #101).
+# wave 60 — 하위 Application netbox: 업무 앱(가이드 17.7 5단계, #101).
 # - apps 프로젝트: 출처는 이 저장소, 목적지는 netbox 만, 클러스터 범위 자원 없음, ListenerRuleConfiguration 생성 불가(설계 7.3).
 # - 이 PR 에 없는 것: HTTPRoute(경로) · 로그인 설정(ListenerRuleConfiguration) · 로그인 필터 요구 정책 — Gateway(#98 PR 4b, #94 ACM 뒤)
 #   가 있어야 한다. 그때까지 화면은 kubectl port-forward 로만 연다(바깥에 노출되지 않음).

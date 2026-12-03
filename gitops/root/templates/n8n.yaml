@@ -1,4 +1,4 @@
-# wave 60 — 하위 Application n8n: 3차 업무 앱(#167).
+# wave 60 — 하위 Application n8n: 업무 앱(#167).
 # - apps 프로젝트: 출처는 이 저장소, 목적지는 업무 네임스페이스뿐, 클러스터 범위 자원 없음, ListenerRuleConfiguration 생성 불가(설계 7.3).
 # - 앞선 것: base(n8n 네임스페이스) · platform-resources(로그인 설정 · ClusterSecretStore) · platform-jobs(DB 계정 · 비밀, wave 30) — #168.
 # - 삭제 단계 1: 업무 앱이 맨 먼저(설계 8.3). PVC 는 없다.
