@@ -1,4 +1,4 @@
-# 업무 앱의 빈 비밀(설계 4.4 · 10장 카드 「앱별 빈 비밀」, #80). 1차 NetBox 2개 + 2차 GLPI 2개(#148) + 3차 n8n 4개(#167).
+# 업무 앱의 빈 비밀(설계 4.4 · 10장 카드 「앱별 빈 비밀」, #80). 1차 NetBox 2개 + 2차 GLPI 3개(#148 · #222) + 3차 n8n 4개(#167).
 #
 # - Terraform 은 이름 · 설명(자리)만 만들고 값(버전)은 만들지 않는다. ecr.tf 의 ghcr 비밀과 같은 형식.
 #   값을 Terraform 으로 넣으면 상태 파일에 평문으로 남고, 값을 읽는 자원을 두면 PR plan 이 GetSecretValue 거부(#40)로 실패한다.
@@ -10,13 +10,16 @@
 # - 삭제 대기(recovery_window_in_days)는 기본 30일(#80 결정) — 실수로 지운 비밀을 되살릴 여유.
 # - 값 넣기: secret-key · glpi admin · n8n encryption-key · owner · anthropic-api-key 는 사람이 한 번(README 「앱 비밀 값 넣기」),
 #   db 는 db-account Job(gitops 단계).
-# - 비용: 비밀 하나 월 0.40달러 → 8개 월 3.20달러(만드는 순간부터).
+# - 비용: 비밀 하나 월 0.40달러 → 9개 월 3.60달러(만드는 순간부터).
 # - GLPI(#148)
 #   - db: db-account Job 역할의 권한(rds!db-* 읽기 · aws-lab/*/*/db-?????? 쓰기)이 이미 이 이름과 MariaDB 마스터 비밀을
 #     덮으므로 20-cluster 는 바꾸지 않는다.
 #   - admin: GLPI 는 새로 설치할 때마다 알려진 비밀번호의 기본 계정 4개(glpi · tech · normal · post-only)를 만들고, 우리는
 #     매일 새로 설치한다. 기동 뒤 glpi 비밀번호를 이 값으로 바꾸고 나머지를 끈다(gitops 쪽). External Secrets 의 읽기 범위
 #     aws-lab/* 가 덮는다. db-account Job 의 쓰기 범위(…/db-??????)에는 들지 않아 Job 이 이 값을 덮어쓸 수 없다.
+#   - agent(#222): GLPI Agent 가 인벤토리를 보낼 때 쓰는 Basic 인증 JSON {"login","password"}. GLPI 는 매일 새로 설치되므로
+#     기동 때 이 값으로 인벤토리를 켜고 인증을 설정한다(gitops 쪽). 비어 있으면 인벤토리를 켜지 않을 뿐 GLPI 는 기동한다.
+#     같은 값을 PC 의 GLPI Agent 설정에 넣는다. Job 의 쓰기 범위(…/db-??????) 밖이라 Job 이 덮어쓸 수 없다.
 # - n8n(#167) — DB 는 NetBox 와 같은 RDS PostgreSQL(앱별 계정). 20-cluster 는 바꾸지 않는다(위 GLPI 와 같은 이유).
 #   - db: db-account Job 이 넣는다(…/db-?????? 범위).
 #   - encryption-key: N8N_ENCRYPTION_KEY — n8n 이 저장하는 다른 서비스 자격 증명을 암호화하는 상위 키. 무작위 값을 한 번 넣고
@@ -50,6 +53,10 @@ locals {
     glpi-admin = {
       name        = "aws-lab/glpi/glpi/admin"
       description = "GLPI built-in admin (glpi) password, applied after each fresh install. Value is set once by a person, not Terraform."
+    }
+    glpi-agent = {
+      name        = "aws-lab/glpi/glpi/agent"
+      description = "GLPI Agent inventory Basic auth as JSON {login, password}, applied on every GLPI start (#222). Value is set by a person, not Terraform."
     }
     n8n-db = {
       name        = "aws-lab/n8n/n8n/db"
