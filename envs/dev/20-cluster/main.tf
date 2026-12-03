@@ -114,6 +114,7 @@ module "eks" {
   }
 
   # 관측 애드온(Container Insights)은 스위치로 켤 때만 합쳐진다(cloudwatch-observability.tf, #189).
+  # GuardDuty 런타임 에이전트도 스위치로 켤 때만(guardduty-agent.tf, #231).
   addons = merge({
     vpc-cni = {
       addon_version  = var.addon_versions["vpc-cni"]
@@ -159,7 +160,7 @@ module "eks" {
         tolerations = [{ key = "CriticalAddonsOnly", operator = "Exists" }]
       })
     }
-  }, local.cwo_addon)
+  }, local.cwo_addon, local.guardduty_addon)
 
   # 사람의 액세스 항목 — 대상은 access.tf(IAM 그룹 aws-lab-admins 멤버, #50).
   access_entries = {

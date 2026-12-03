@@ -53,6 +53,9 @@ variable "addon_versions" {
     # 2026-12-02 조회(EKS 1.37 기본 판, #189 — 스위치를 켤 때만 쓰임):
     #   aws eks describe-addon-versions --addon-name amazon-cloudwatch-observability --kubernetes-version 1.37
     amazon-cloudwatch-observability = "v8.0.1-eksbuild.1"
+    # 2026-12-03 조회(EKS 1.37 기본 판, #231 — 스위치를 켤 때만 쓰임). GuardDuty 문서 지원표: v1.17.4 = EKS 1.31~1.37.
+    #   aws eks describe-addon-versions --addon-name aws-guardduty-agent --kubernetes-version 1.37
+    aws-guardduty-agent = "v1.17.4-eksbuild.2"
   }
 
   validation {
@@ -76,4 +79,11 @@ variable "enable_policy_event_logs" {
   # 2026-12-02 18.2 시험에 한 번 켰다(#205) → 결과는 #102. 4분에 약 7MB(대부분 헬스 체크 · DNS 의 ACCEPT 줄,
   # 이 판에는 거부만 남기는 설정 없음) → 상시로 켜면 하루 수 GB 라 끈다. 다시 시험하는 날만 true 로 바꾸는 PR.
   default = false
+}
+
+# GuardDuty 런타임 에이전트 스위치(#231) — guardduty-agent.tf
+variable "enable_guardduty_agent" {
+  description = "GuardDuty 런타임 모니터링 에이전트(EKS 애드온 aws-guardduty-agent)를 설치할지(#231). 00-foundation 의 RUNTIME_MONITORING 이 켜져 있어야 동작한다"
+  type        = bool
+  default     = true
 }

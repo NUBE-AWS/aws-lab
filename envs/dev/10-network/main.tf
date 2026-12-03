@@ -46,7 +46,7 @@ module "vpc" {
 
 # S3 게이트웨이 엔드포인트(무료). ECR 이미지 계층 등 S3 트래픽이 NAT 를 거치지 않는다.
 # 노드 서브넷(private)의 라우팅 테이블에만 연결한다. DB 서브넷의 RDS 는 이 경로를 쓰지 않는다(설계 3.1, #43).
-# 인터페이스 엔드포인트는 시간당 과금이라 두지 않는다(설계 3.1).
+# 인터페이스 엔드포인트는 시간당 과금이라 두지 않는다(설계 3.1). 예외: 아래 guardduty-data(요금 없음, #231).
 #
 # 엔드포인트 정책(#213 Prowler 2026-12-03: 기본값 「모든 계정 · 모든 버킷」 → 좁힘). 노드 · 파드가 이 엔드포인트로 닿는 S3 를 둘로 제한한다.
 # 1) ECR 이미지 계층 — ECR 문서(vpc-endpoints, 「Create the Amazon S3 gateway endpoint」)가 명시한 버킷
@@ -69,10 +69,66 @@ module "vpc_endpoints" {
       policy          = data.aws_iam_policy_document.s3_endpoint.json
       tags            = { Name = "${local.name}-s3" }
     }
+
+    # GuardDuty 런타임 모니터링(#231) — 에이전트가 런타임 이벤트를 보내는 곳. 자동 에이전트 관리를 끄고(00-foundation/guardduty.tf)
+    # 이 엔드포인트를 우리가 만든다 → GuardDuty 가 Terraform 밖 엔드포인트(GuardDutyManaged)를 만들지 않아 매일 destroy 가 막히지 않는다.
+    # 값은 GuardDuty 문서 「Prerequisite – Creating an Amazon VPC endpoint」 그대로:
+    # - 서비스 com.amazonaws.<리전>.guardduty-data, 비공개 DNS 켬(에이전트가 guardduty-data.<리전>.amazonaws.com 으로 붙는다).
+    # - 클러스터가 있는 서브넷(사설 3개), 보안 그룹은 VPC 대역에서 443(아래 security_group_rules).
+    # - 엔드포인트 정책: 모두 허용 + 이 계정이 아닌 주체 거부(문서의 권장 정책).
+    # - 요금: 문서 「There is no additional cost for the usage of the VPC endpoint」. Infracost 는 일반 인터페이스 엔드포인트 단가로
+    #   잡을 수 있다(실제 청구 아님).
+    guardduty_data = {
+      service             = "guardduty-data"
+      private_dns_enabled = true
+      subnet_ids          = module.vpc.private_subnets
+      policy              = data.aws_iam_policy_document.guardduty_endpoint.json
+      tags                = { Name = "${local.name}-guardduty-data" }
+    }
+  }
+
+  # 인터페이스 엔드포인트(guardduty-data)용 보안 그룹 — 게이트웨이 엔드포인트(s3)에는 붙지 않는다.
+  create_security_group      = true
+  security_group_name_prefix = "${local.name}-vpce-"
+  security_group_description = "Interface VPC endpoints: HTTPS from the VPC"
+  security_group_rules = {
+    https_from_vpc = {
+      description = "HTTPS from the VPC (nodes, pods)"
+      cidr_blocks = [module.vpc.vpc_cidr_block]
+    }
   }
 }
 
 data "aws_caller_identity" "current" {}
+
+data "aws_iam_policy_document" "guardduty_endpoint" {
+  statement {
+    sid    = "AllowAll"
+    effect = "Allow"
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+    actions   = ["*"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid    = "DenyOtherAccounts"
+    effect = "Deny"
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+    actions   = ["*"]
+    resources = ["*"]
+    condition {
+      test     = "StringNotEquals"
+      variable = "aws:PrincipalAccount"
+      values   = [data.aws_caller_identity.current.account_id]
+    }
+  }
+}
 
 data "aws_iam_policy_document" "s3_endpoint" {
   statement {
