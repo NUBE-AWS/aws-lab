@@ -40,6 +40,7 @@ spec:
             - kyverno
             - external-secrets
             - amazon-cloudwatch
+            - amazon-guardduty           # #231 — EKS 애드온 aws-guardduty-agent 가 만드는 네임스페이스(amazon-cloudwatch 와 같은 이유)
   validations:
     - expression: "object.metadata.?labels[?'nube.io/security-tier'].orValue('') == 'restricted'"
       message: "nube.io/security-tier: restricted 라벨이 필요합니다."
