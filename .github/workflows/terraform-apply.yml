@@ -21,15 +21,9 @@
 #   destroy 0 이 정상이다 — destroy 가 나오면 그사이 뭔가 섞였다는 뜻. 의도한 삭제 · 교체는 PR 병합(push)으로 적용한다.
 # - 대기 중에 취소된 병합을 다시 돌릴 때도 쓴다.
 #
-# 예약 실행(schedule) — 평일 아침(KST 07:17 예정) 자동 「켜기」(2026-12-01 문진중 결정, 12-02 시각 · 늦은 예약 처리 변경):
-# - 수동 실행(UP)과 똑같이 동작한다(00~30 전부 + 25-addons). 사람이 기다리는 시간을 없애려는 것.
-# - cron 은 UTC: 「17 22 * * 0-4」 = 일~목 22:17 UTC = 월~금 07:17 KST. 매시 정각은 GitHub 예약이 가장 붐벼서 피했다.
-# - GitHub 예약은 제때 온다는 보장이 없다 — 늦게 오거나 빠질 수 있다. 이 저장소에서 nightly-check 가 7.5~14시간 늦었고,
-#   12-02 08:00 예약은 오지 않았다. 그래서 「되면 좋은 것」으로 보고, 오지 않으면 사람이 수동 실행(UP)한다.
-# - 늦게 온 예약은 버린다(schedule-gate): KST 월~금 07:00~09:59 에 시작한 것만 켠다. 저녁에 끈 뒤에
-#   늦은 예약이 와서 클러스터를 다시 만드는 일(밤새 요금)을 막는다. 버릴 때는 경고만 남기고 성공으로 끝낸다.
-# - 공휴일 · 쉬는 날 · 프로젝트 종료(2026-12-17) 뒤에는 저장소 변수 AUTO_UP 을 off 로 두면 돌지 않는다(Settings → Variables).
-# - 끄기(DOWN)는 지금처럼 사람이 emergency-down 으로 한다.
+# 아침 자동 「켜기」는 scheduled-up.yml 이 이 워크플로를 수동 실행(confirm=UP)으로 부른다(#175 재발).
+# - 이 파일에 schedule 을 두었던 12-01 ~ 12-03 동안 예약 실행이 한 번도 만들어지지 않아(API: event=schedule 0건),
+#   예약만 하는 작은 워크플로로 옮겼다. 늦게 온 예약 버리기 · AUTO_UP=off · 오늘 이미 켰는지 확인은 그쪽에 있다.
 
 name: terraform-apply
 
@@ -41,8 +35,6 @@ on:
       - "envs/dev/10-*/**"
       - "envs/dev/20-*/**"
       - "envs/dev/30-*/**"
-  schedule:
-    - cron: "17 22 * * 0-4" # 월~금 07:17 KST(정각은 붐벼서 피함)
   workflow_dispatch:
     inputs:
       confirm:
@@ -66,42 +58,14 @@ env:
   TF_INPUT: "0"
 
 jobs:
-  # 예약 실행이 제때 왔는지 본다(위 「늦게 온 예약은 버린다」). 예약이 아니면 건너뛴다.
-  schedule-gate:
-    if: github.event_name == 'schedule'
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    permissions: {}
-    outputs:
-      on_time: ${{ steps.t.outputs.on_time }}
-    steps:
-      - id: t
-        run: |
-          set -euo pipefail
-          dow=$(TZ=Asia/Seoul date +%u)   # 1=월 … 7=일
-          hm=$(TZ=Asia/Seoul date +%H%M)
-          now=$(TZ=Asia/Seoul date '+%m-%d %H:%M')
-          if [ "$dow" -le 5 ] && [ "$hm" -ge 0700 ] && [ "$hm" -lt 1000 ]; then
-            echo "on_time=true" >> "$GITHUB_OUTPUT"
-            echo "예약 시작 $now KST — 제시간(월~금 07:00~09:59)"
-          else
-            echo "on_time=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::예약이 늦게 옴($now KST) — 켜지 않고 끝냄. 필요하면 수동 실행(UP)."
-            echo "| 예약 UP | ⚠️ 늦게 옴($now KST) — 켜지 않음 |" >> "$GITHUB_STEP_SUMMARY"
-          fi
-
   apply:
     name: apply
-    needs: schedule-gate
     # GitHubActionsApply 역할은 main 에서만 받을 수 있다. 다른 브랜치로 수동 실행하면 돌지 않는다.
-    # 수동 실행은 UP 을 정확히 넣었을 때만(아니면 아래 refused 가 이유를 남긴다).
-    # 예약 실행은 저장소 변수 AUTO_UP 이 off 가 아니고, schedule-gate 가 제시간이라고 했을 때만.
-    # !cancelled(): push · 수동 실행에서는 schedule-gate 가 건너뛰어지는데, 그래도 apply 가 돌게 한다.
+    # 수동 실행은 UP 을 정확히 넣었을 때만(아니면 아래 refused 가 이유를 남긴다). 아침 자동 켜기(scheduled-up)도 수동 실행이다.
     if: >-
-      !cancelled() && github.ref == 'refs/heads/main' && (
+      github.ref == 'refs/heads/main' && (
         github.event_name == 'push' ||
-        inputs.confirm == 'UP' ||
-        (github.event_name == 'schedule' && vars.AUTO_UP != 'off' && needs.schedule-gate.outputs.on_time == 'true')
+        inputs.confirm == 'UP'
       )
     runs-on: ubuntu-latest
     timeout-minutes: 100
@@ -304,7 +268,7 @@ jobs:
       # PR plan 은 이 스택을 계속 건너뛴다 — plan 역할은 읽기 전용이라 임시 허용을 만들 수 없다.
       - id: addons
         name: 25-addons 대상 확인
-        if: (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && steps.ready.outputs.ok == 'true'
+        if: github.event_name == 'workflow_dispatch' && steps.ready.outputs.ok == 'true'
         env:
           BASE_CIDRS: ${{ secrets.TF_VAR_CLUSTER_PUBLIC_ACCESS_CIDRS }}
         run: |
@@ -374,7 +338,7 @@ jobs:
 
       # 실패 경보(#203) — 예약 UP 이 실패해도 아무도 모르던 빈틈. 원문 메일 + 요약 메일 · Slack(ops).
       # - 자격 증명을 다시 받는다: 실패가 자격 증명 단계보다 앞일 수 있고(스택 고르기 전), 긴 apply 로 세션이 끝났을 수 있다.
-      # - 늦게 온 예약을 버린 것(schedule-gate) · 입력이 틀린 수동 실행(refused)은 이 job 이 돌지 않아 알리지 않는다.
+      # - 입력이 틀린 수동 실행(refused) · 아침 자동 켜기가 켜지 않기로 한 것(scheduled-up)은 이 job 이 돌지 않아 알리지 않는다.
       # - 알림이 실패해도 실행 결과(실패)는 그대로 — continue-on-error.
       - name: 실패 경보용 자격 증명(#203)
         if: failure()
