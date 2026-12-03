@@ -26,6 +26,12 @@ locals {
   cwo_addon = var.enable_cloudwatch_observability ? {
     amazon-cloudwatch-observability = {
       addon_version = var.addon_versions["amazon-cloudwatch-observability"]
+      # 실패한 생성을 교체할 때 막히지 않게(2026-12-03): 모듈 기본값은 preserve = true(지울 때 쿠버네티스 자원 · Pod Identity 연결을
+      # 남김) · resolve_conflicts_on_create = NONE(남은 자원과 겹치면 중단)이라, 12-03 교체가 「Association already exists」(409) →
+      # 「ConfigurationConflict」(인증서 Secret · 웹훅 caBundle)로 두 번 실패했다. 지울 때 함께 정리하고, 남은 것이 있으면 덮어쓴다.
+      # 매일 DOWN 은 클러스터째 지우므로 이 값과 무관하다.
+      preserve                    = false
+      resolve_conflicts_on_create = "OVERWRITE"
       configuration_values = jsonencode({
         applicationSignals = { enabled = false }
         # operator 가 시스템 노드에 뜨게(위 「테인트」). 키는 v8.0.1 설정 스키마의 manager.tolerations(2026-12-03 조회).
