@@ -1,7 +1,7 @@
 # aws-lab — EKS 프로젝트 (AWS 관리형 위주)
 
 팀 온프레미스 설계를 AWS EKS로 재설계해 구축하는 프로젝트 저장소입니다. 설계는 팀 사이트의 「k8s AWS 재설계」 장을 따릅니다.
-VPC · EKS · RDS · GitOps(Argo CD) 기반 위에 업무 앱을 차수별로 올립니다(1차 NetBox부터).
+VPC · EKS · RDS · GitOps(Argo CD) 기반 위에 업무 앱(NetBox · GLPI · n8n)을 올립니다.
 팀 온프레미스 클러스터(nube-gitops)와 팀 복구 사이트(k8s-dr)와는 **별개**이며, 자원과 계정을 섞지 않습니다.
 
 ## 원칙

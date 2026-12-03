@@ -3,7 +3,7 @@
 dbAddress: ""
 dbMasterSecretArn: ""
 ecrRegistry: ""
-# 2차 GLPI 의 MariaDB(#148)
+# GLPI 의 MariaDB(#148)
 mariadbAddress: ""
 mariadbMasterSecretArn: ""
 
