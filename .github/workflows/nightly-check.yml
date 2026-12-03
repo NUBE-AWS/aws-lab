@@ -32,6 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      contents: read # checkout — 경보 스크립트(#203)
       id-token: write # OIDC → GitHubActionsNightlyCheck
       issues: write # 이슈 생성 · 댓글
       actions: read # 실패 경보에 실패한 단계 이름(#203)
