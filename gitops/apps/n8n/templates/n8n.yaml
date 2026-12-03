@@ -56,10 +56,8 @@ spec:
           args:
             - |
               set -eu
-              n8n import:workflow --separate --input=/workflows
-              {{- range .Values.publishWorkflowIds }}
-              n8n publish:workflow --id={{ . }}
-              {{- end }}
+              # 순서(2026-12-03 수정): 자격 증명 → 워크플로 가져오기 → publish. 매일 새 DB 라 publish 시점에 자격 증명이 없으면
+              # 그 자격 증명을 쓰는 워크플로(팀 채팅 AwsLabChat0001)의 publish 가 「Credential … no longer exists」로 실패했다.
               if [ -s /run/secrets/anthropic/api_key ]; then
                 node -e '
                   const fs = require("fs");
@@ -77,6 +75,11 @@ spec:
               else
                 echo "Claude API 키 없음 — 자격 증명 건너뜀"
               fi
+              n8n import:workflow --separate --input=/workflows
+              # publish 하나가 실패해도 n8n 전체가 뜨지 못하게 하지 않는다(예: Claude 키가 없는 날 팀 채팅만 실패) — 경고만 남긴다.
+              {{- range .Values.publishWorkflowIds }}
+              n8n publish:workflow --id={{ . }} || echo "경고: 워크플로 {{ . }} publish 실패 — n8n 은 그대로 기동(로그 위 원인 확인)"
+              {{- end }}
           env:
             {{- include "n8n.env" . | nindent 12 }}
           volumeMounts:
