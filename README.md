@@ -300,6 +300,23 @@ Remove-Item $f; Remove-Variable s
 - 바꾸고 싶으면 다시 넣어도 됩니다 — 다음 새 설치(다음 UP) 때부터 새 값이 적용됩니다.
 - 들어갔는지 확인(값을 읽지 않음): `aws secretsmanager describe-secret --secret-id aws-lab/glpi/glpi/admin --query "length(VersionIdsToStages)"` → `1` 이상
 
+### GLPI Agent 설치 · 자동 수집 (#222)
+
+비밀 `aws-lab/glpi/glpi/agent` 에 값이 들어 있으면 GLPI 가 기동 때 인벤토리를 켜고 Basic 인증을 건다(`gitops/apps/glpi/files/start.sh` 4단계). 에이전트는 **Cognito 없이 받는 경로 두 개**(`/Inventory` · `/front/inventory.php`)로만 보낸다 — 나머지 GLPI 화면은 그대로 Cognito.
+
+PC(관리자 PowerShell, ALB 허용 주소(/32) 안에서) — GLPI Agent MSI(github.com/glpi-project/glpi-agent 릴리스):
+
+```powershell
+$s = Read-Host "GLPI Agent 비밀번호(비밀과 같은 값)" -AsSecureString
+$pw = [Net.NetworkCredential]::new('', $s).Password
+msiexec /i GLPI-Agent-x64.msi /quiet SERVER="https://glpi.aws.nube.it.kr/front/inventory.php" USER="glpi-agent" PASSWORD="$pw" EXECMODE=1 RUNNOW=1
+Remove-Variable s, pw
+```
+
+- `EXECMODE=1` = Windows 서비스(주기 전송), `RUNNOW=1` = 설치 직후 한 번 보냄. 비밀번호는 Agent 가 PC 레지스트리에 저장한다(Agent 방식) — 이 PC 전용 값으로 쓴다.
+- 확인: GLPI(로그인) → 자산 → 컴퓨터에 PC 가 생긴다. GLPI DB 는 매일 새로 생기므로, 아침 UP 뒤 Agent 의 다음 전송 때 다시 들어온다.
+- 거부 시험(병합 뒤): 인증 없이 `curl -X POST https://glpi.aws.nube.it.kr/front/inventory.php` → 401, 틀린 비밀번호 → 401, 다른 경로(`/front/central.php`) → Cognito 302, 허용 주소 밖 → 연결 안 됨(ALB 보안 그룹).
+
 ### n8n 비밀 (#167)
 
 **`encryption-key`** — n8n이 저장하는 다른 서비스 자격 증명(API 키 등)을 암호화하는 상위 키입니다. 무작위 값을 **한 번** 넣고 **다시 넣지 않습니다**(바꾸면 저장된 자격 증명을 풀 수 없고, n8n이 기동에 실패할 수 있음). 절차는 위 `secret-key`와 같습니다:

@@ -51,10 +51,25 @@ spec:
       matchLabels:
         nube.io/security-tier: restricted
   validations:
+    # 예외 하나(#222): GLPI Agent 인벤토리 경로 — glpi 네임스페이스의 glpi-agent, 규칙 1개, 필터 없음, 경로는 Exact 로
+    # /Inventory · /front/inventory.php 만, 백엔드는 glpi:8080 만. 이 모양에서 하나라도 벗어나면 원래 규칙(모든 규칙에 로그인)으로 판단한다.
+    # 인증은 GLPI 의 인벤토리 Basic 인증, 출발지는 ALB 보안 그룹이 맡는다(apps/glpi/templates/httproute.yaml).
     - expression: >-
+        (
+          object.metadata.namespace == 'glpi' && object.metadata.name == 'glpi-agent' &&
+          object.spec.?rules.orValue([]).size() == 1 &&
+          object.spec.rules.all(r,
+            r.?filters.orValue([]).size() == 0 &&
+            r.?matches.orValue([]).size() > 0 &&
+            r.matches.all(m,
+              m.?path.?type.orValue('') == 'Exact' &&
+              m.?path.?value.orValue('') in ['/Inventory', '/front/inventory.php']) &&
+            r.?backendRefs.orValue([]).size() > 0 &&
+            r.backendRefs.all(b, b.name == 'glpi' && b.?port.orValue(0) == 8080 && !has(b.namespace)))
+        ) ||
         object.spec.?rules.orValue([]).all(r,
           r.?filters.orValue([]).exists(f,
             f.type == 'ExtensionRef' &&
             f.extensionRef.group == 'gateway.k8s.aws' &&
             f.extensionRef.kind == 'ListenerRuleConfiguration'))
-      message: "HTTPRoute의 모든 규칙은 로그인 설정(ListenerRuleConfiguration)을 가리켜야 합니다."
+      message: "HTTPRoute의 모든 규칙은 로그인 설정(ListenerRuleConfiguration)을 가리켜야 합니다(예외: glpi/glpi-agent 인벤토리 경로, #222)."
