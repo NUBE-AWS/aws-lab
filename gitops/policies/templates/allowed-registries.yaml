@@ -11,10 +11,8 @@
 # - ephemeralContainers(kubectl debug)는 검사하지 않는다 — pods/ephemeralcontainers 하위 자원이라 이 규칙에 걸리지 않는다.
 #   감수: 디버그 컨테이너는 관리자(클러스터 관리자 액세스 항목)만 붙일 수 있다.
 # - 시험 파드는 캐시 주소 이미지를 쓴다(public.ecr.aws 등을 직접 받는 파드는 거부된다).
-# - GuardDuty 런타임 에이전트(#231): GuardDuty 문서 「ECR repository for EKS agent versions 1.17.4 - 1.8.1 (eks.build.2)」가
-#   서울 리전 에이전트 저장소로 두 계정을 든다 — 602401143452(위 EKS 애드온 레지스트리, 이미 허용)와 732248494576.
-#   뒤의 것은 amazon-guardduty 네임스페이스(애드온이 만드는 곳)에서만 허용한다. 설치 뒤 DaemonSet 이미지 주소를 보고
-#   602401143452 만 쓰면 이 예외를 뺀다(#231 확인 항목).
+# - GuardDuty 런타임 에이전트(#231): 문서는 서울 에이전트 저장소로 602401143452 와 732248494576 을 들지만, 2026-12-03 설치한
+#   v1.17.4-eksbuild.2 DaemonSet 이미지는 602401143452(위 EKS 애드온 레지스트리)였다 → 따로 허용하지 않는다(#232 의 임시 예외를 뺌).
 # - ecrRegistry 는 루트가 넘기는 값. 비어 있으면 렌더링을 멈춘다(빈 값이면 '/' 로 시작하는 이미지만 허용되는 엉뚱한 식이 된다).
 {{- $ecr := required "ecrRegistry 가 비어 있습니다(루트 값)" .Values.ecrRegistry }}
 apiVersion: policies.kyverno.io/v1
@@ -34,12 +32,8 @@ spec:
     - expression: >-
         object.spec.containers.all(c,
           c.image.startsWith('{{ $ecr }}/') ||
-          c.image.startsWith('602401143452.dkr.ecr.ap-northeast-2.amazonaws.com/') ||
-          (request.namespace == 'amazon-guardduty' &&
-           c.image.startsWith('732248494576.dkr.ecr.ap-northeast-2.amazonaws.com/'))) &&
+          c.image.startsWith('602401143452.dkr.ecr.ap-northeast-2.amazonaws.com/')) &&
         object.spec.?initContainers.orValue([]).all(c,
           c.image.startsWith('{{ $ecr }}/') ||
-          c.image.startsWith('602401143452.dkr.ecr.ap-northeast-2.amazonaws.com/') ||
-          (request.namespace == 'amazon-guardduty' &&
-           c.image.startsWith('732248494576.dkr.ecr.ap-northeast-2.amazonaws.com/')))
+          c.image.startsWith('602401143452.dkr.ecr.ap-northeast-2.amazonaws.com/'))
       message: "이미지는 이 계정의 ECR(pull-through 캐시 포함)과 EKS 애드온 레지스트리에서만 받을 수 있습니다."
