@@ -19,7 +19,7 @@ output "karpenter_node_role_name" {
 }
 
 output "karpenter_queue_name" {
-  description = "중단 알림 대기열 이름(Karpenter 차트의 settings.interruptionQueue)"
+  description = "스팟 중단 알림 대기열 이름(Karpenter 차트의 settings.interruptionQueue)"
   value       = module.karpenter.queue_name
 }
 
