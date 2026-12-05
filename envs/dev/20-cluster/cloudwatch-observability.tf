@@ -84,7 +84,7 @@ resource "aws_iam_role" "cwo" {
 
 # 권한(#189 짚을 점 1, 문진중 동의) — AWS 관리형 CloudWatchAgentServerPolicy 대신 범위를 좁힌 인라인 정책.
 # - 관리형 정책은 logs:PutRetentionPolicy · PutLogEvents · CreateLogGroup 이 모든 로그 그룹(*)에 열려 있다.
-#   수집기는 모든 노드(업무 스팟 노드 포함)에서 hostPath 로 도는 DaemonSet 이라, 노드가 뚫리면 이 역할로
+#   수집기는 모든 노드(업무 노드 포함)에서 hostPath 로 도는 DaemonSet 이라, 노드가 뚫리면 이 역할로
 #   EKS 감사 로그 · RDS 로그 등 다른 기록의 보관 기간을 줄이거나 가짜 줄을 끼워 넣을 수 있었다(설계 카드 1 · 2 의 「거부가 남는 곳」).
 # - 남긴 것: 로그 쓰기는 00-foundation 이 만든 /aws/containerinsights/<클러스터>/* 4개 그룹만, 지표는 ContainerInsights 이름공간만,
 #   EC2 볼륨 · 태그 읽기. 뺀 것: CreateLogGroup(Terraform 이 미리 만듦) · PutRetentionPolicy · X-Ray(Application Signals 끔) ·
