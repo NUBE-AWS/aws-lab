@@ -8,7 +8,7 @@
 
 ```mermaid
 flowchart LR
-  U[사용자<br/>허용 IP 2개] -->|HTTPS| ALB
+  U[사용자<br/>허용 공인 IP /32] -->|HTTPS| ALB
   subgraph AWS[AWS 서울 리전]
     subgraph VPC[VPC 10.40.0.0/16 · AZ 3개]
       subgraph PUB[공개 서브넷]
