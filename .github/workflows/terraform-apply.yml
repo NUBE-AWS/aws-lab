@@ -20,10 +20,6 @@
 # - 어느 스택이든 plan 에 destroy(교체 포함)가 1개 이상이면 그 스택에서 멈춘다. 아침 재생성은 스택이 비어 있어
 #   destroy 0 이 정상이다 — destroy 가 나오면 그사이 뭔가 섞였다는 뜻. 의도한 삭제 · 교체는 PR 병합(push)으로 적용한다.
 # - 대기 중에 취소된 병합을 다시 돌릴 때도 쓴다.
-#
-# 아침 자동 「켜기」는 scheduled-up.yml 이 이 워크플로를 수동 실행(confirm=UP)으로 부른다(#175 재발).
-# - 이 파일에 schedule 을 두었던 12-01 ~ 12-03 동안 예약 실행이 한 번도 만들어지지 않아(API: event=schedule 0건),
-#   예약만 하는 작은 워크플로로 옮겼다. 늦게 온 예약 버리기 · AUTO_UP=off · 오늘 이미 켰는지 확인은 그쪽에 있다.
 
 name: terraform-apply
 
@@ -61,7 +57,7 @@ jobs:
   apply:
     name: apply
     # GitHubActionsApply 역할은 main 에서만 받을 수 있다. 다른 브랜치로 수동 실행하면 돌지 않는다.
-    # 수동 실행은 UP 을 정확히 넣었을 때만(아니면 아래 refused 가 이유를 남긴다). 아침 자동 켜기(scheduled-up)도 수동 실행이다.
+    # 수동 실행은 UP 을 정확히 넣었을 때만(아니면 아래 refused 가 이유를 남긴다).
     if: >-
       github.ref == 'refs/heads/main' && (
         github.event_name == 'push' ||
@@ -230,7 +226,7 @@ jobs:
             counts="add $add · change $chg · destroy $del"
             echo "[$n] $counts"
 
-            # 수동 · 예약 실행(아침 켜기)에서 destroy 가 나오면 멈춘다(#41). 의도한 삭제 · 교체는 PR 병합(push)으로 적용한다.
+            # 수동 실행(아침 켜기)에서 destroy 가 나오면 멈춘다(#41). 의도한 삭제 · 교체는 PR 병합(push)으로 적용한다.
             if [ "$EVENT" != "push" ] && [ "$del" -gt 0 ]; then
               echo "| \`$s\` | ⛔ 수동 실행에 destroy $del개($counts) — 멈춤. 의도한 변경이면 PR 병합(push)으로 적용 |" >> "$GITHUB_STEP_SUMMARY"
               echo "::error::수동 실행 plan 에 destroy $del개가 있어 $s 에서 멈춥니다. 의도한 삭제 · 교체라면 PR 병합(push)으로 적용합니다."
@@ -336,9 +332,9 @@ jobs:
           BASE_CIDRS: ${{ secrets.TF_VAR_CLUSTER_PUBLIC_ACCESS_CIDRS }}
         run: bash .github/scripts/eks-temp-access.sh close
 
-      # 실패 경보(#203) — 예약 UP 이 실패해도 아무도 모르던 빈틈. 원문 메일 + 요약 메일 · Slack(ops).
+      # 실패 경보(#203) — 실패해도 아무도 모르는 빈틈을 막는다. 원문 메일 + 요약 메일 · Slack(ops).
       # - 자격 증명을 다시 받는다: 실패가 자격 증명 단계보다 앞일 수 있고(스택 고르기 전), 긴 apply 로 세션이 끝났을 수 있다.
-      # - 입력이 틀린 수동 실행(refused) · 아침 자동 켜기가 켜지 않기로 한 것(scheduled-up)은 이 job 이 돌지 않아 알리지 않는다.
+      # - 입력이 틀린 수동 실행(refused)은 이 job 이 돌지 않아 알리지 않는다.
       # - 알림이 실패해도 실행 결과(실패)는 그대로 — continue-on-error.
       - name: 실패 경보용 자격 증명(#203)
         if: failure()

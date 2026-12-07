@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 워크플로가 스스로 경보 주제 aws-lab-alerts 로 알린다(#203).
 #
-#   notify-alert.sh ci-failure        — 이 실행이 실패했다(예약 UP · 병합 apply · emergency-down · 야간 점검)
+#   notify-alert.sh ci-failure        — 이 실행이 실패했다(수동 UP · 병합 apply · emergency-down · 야간 점검)
 #   notify-alert.sh nightly-leftover  — 야간 점검이 과금 자원을 찾았다(종류 · 개수만)
 #   --dry-run 을 붙이면 발행하지 않고 메시지 JSON 만 출력한다(로컬 확인용, AWS 자격 증명 불필요).
 #

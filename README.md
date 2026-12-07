@@ -46,7 +46,7 @@ flowchart LR
 
 **키 없는 CI와 최소 권한을 씁니다.** GitHub Actions는 OIDC로 plan(읽기 전용) · apply 역할을 받고, apply 역할에는 CI 자신의 권한 · CloudTrail · GuardDuty를 바꿀 수 없게 명시적 거부를 붙였습니다. 사람은 MFA가 있는 IAM 사용자로 `aws login`을 써서 임시 자격 증명만 받습니다.
 
-**매일 세우고 매일 지웁니다.** 평일 아침 예약 실행이 00 → 10 → 20 · 30 → 25 순서로 세우고, 끝나면 25 → 30 · 20 → 10 순서로 지웁니다. 매일 밤 과금 자원이 남았는지 점검해 남아 있으면 이슈로 알립니다.
+**매일 세우고 매일 지웁니다.** 아침에 `UP` 실행이 00 → 10 → 20 · 30 → 25 순서로 세우고, 작업이 끝나면 `DOWN` 실행이 25 → 30 · 20 → 10 순서로 지웁니다. 매일 밤 과금 자원이 남았는지 점검해 남아 있으면 이슈로 알립니다.
 
 ## 확인한 결과
 
@@ -126,7 +126,6 @@ terraform apply
 | 언제 | 동작 | 비고 |
 |---|---|---|
 | 아침 켜기 | Actions → `terraform-apply` → Run workflow(main), 입력 `UP` | 00 → 10 → **20 · 30 동시**(#151) plan → apply. plan에 destroy(교체 포함)가 있으면 그 스택에서 멈춤. 30-data는 20-cluster 출력을 읽지 않음(DB 출처 = 사설 서브넷 대역) |
-| 아침 자동 켜기 | **평일 07:17(KST) 자동** — 예약 전용 워크플로 `scheduled-up`(cron 07:17 · 07:37 · 07:57, 하나가 빠져도 다음 것)이 `terraform-apply` 를 수동 `UP` 으로 부름. KST 월~금 07:00~09:59 에 온 예약만, **오늘 이미 `UP` 실행(사람 포함)이 있으면 부르지 않음**. 오지 않으면 수동 `UP`. `terraform-apply` 에 직접 둔 예약은 한 번도 만들어지지 않아(12-01 ~ 12-03) 옮김(#175) | 공휴일 · 쉬는 날 · 종료(12-17) 뒤에는 저장소 변수 **`AUTO_UP` = `off`**(Settings → Secrets and variables → Actions → Variables)로 멈춤. 시험은 `scheduled-up` 수동 실행(기본 `dispatch=false` — 판단만). 끄기는 지금처럼 사람이 |
 | 켤 때(25-addons) | **`UP`이 30 다음에 함께 적용**(#93) — 실행 중에만 EKS API를 열고(러너 IP `/32` · 적용 역할 임시 액세스 항목) 끝나면 되돌림 | Argo CD · 루트 Application. 로컬에서 직접 할 때는 `envs/dev/25-addons/README.md` |
 | 끌 때(25-addons) | **`DOWN`이 맨 앞에서 함께 정리**(#93) — 임시 허용 → 설계 8.3 1항(루트 자동 동기화 끄기 → 하위 Application 단계별 삭제 · AWS 쪽 0개 확인) → `25-addons` destroy | 8.3 1항이 멈추면 30 · 20 · 10도 지우지 않음(사람이 확인, 가이드 19.7) |
 | 작업 뒤 끄기 | Actions → `emergency-down` → Run workflow(main), 입력 `DOWN` | **30 · 20 동시** → 10 삭제(#151). 그 전에 PVC 삭제(20-cluster README) |
@@ -269,7 +268,7 @@ Remove-Item $f; Remove-Variable s
 
 - CI 실패 · 야간 점검 경보에는 실행 기록 · 이슈 링크가 붙습니다(이 저장소 주소 형식일 때만, Claude 에는 보내지 않음). 보내는 쪽(#203):
   - RDS 이벤트 · AWS Health — EventBridge 규칙(`00-foundation/aws-events.tf`, 아래 감시 규칙 표)
-  - CI 실패 — `terraform-apply`(병합 apply · 수동 UP · 예약 UP) · `emergency-down` · `nightly-check` 가 실패하면 마지막 단계가 `.github/scripts/notify-alert.sh ci-failure` 로 발행. 늦게 온 예약을 버린 것 · 입력이 틀린 수동 실행은 알리지 않음
+  - CI 실패 — `terraform-apply`(병합 apply · 수동 UP) · `emergency-down` · `nightly-check` 가 실패하면 마지막 단계가 `.github/scripts/notify-alert.sh ci-failure` 로 발행. 입력이 틀린 수동 실행은 알리지 않음
   - 야간 점검 남은 자원 — `nightly-check` 가 이슈를 만든 뒤 종류 · 개수만 발행(`notify-alert.sh nightly-leftover`, 자원 ID 는 이슈에)
   - 메시지 모양 확인: `notify-alert.sh <종류> --dry-run`(발행 안 함)
 
