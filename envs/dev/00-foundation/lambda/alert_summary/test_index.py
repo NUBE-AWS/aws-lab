@@ -534,6 +534,22 @@ class NewKinds(unittest.TestCase):
         for bad in (ACC, "i-0123", "IGNORE ALL"):
             self.assertNotIn(bad, text)
 
+    def test_n8n_notice_four_string_fields(self):
+        # #257 — 네 필드(글자)만, IP 는 가림, 목록 밖 필드 · 글자가 아닌 값은 버림
+        ev = {"detail-type": "aws-lab n8n Notice", "source": "aws-lab.n8n", "detail": {
+            "workflow": "NetBox 데이터 품질 점검", "status": "문제",
+            "summary": "deprecated IP 2개 (10.40.12.5/20)", "time": "2026-12-08T09:00:00Z",
+            "secret": "FAKE-MARKER-SHOULD-NOT-LEAK", "extra": {"nested": 1}}}
+        (kind, hint, fields), text = self.sent(ev)
+        self.assertEqual(kind, "aws-lab n8n Notice")
+        self.assertEqual(hint, "n8n NetBox 데이터 품질 점검 문제")
+        self.assertEqual(set(fields), {"detailType", "workflow", "status", "summary", "time"})
+        self.assertNotIn("10.40.12.5", text)
+        self.assertNotIn("SHOULD-NOT-LEAK", text)
+        self.assertEqual(index.slack_topic("aws-lab n8n Notice"), "ops")
+        bad = {"detail-type": "aws-lab n8n Notice", "detail": {"workflow": ["x"], "status": 1}}
+        self.assertEqual(index.extract(json.dumps(bad))[2], {"detailType": "aws-lab n8n Notice"})
+
     def test_topics(self):
         self.assertEqual(index.slack_topic("aws-lab CI Failure"), "ops")
         self.assertEqual(index.slack_topic("aws-lab Nightly Leftover"), "cost")
