@@ -39,7 +39,7 @@ locals {
       "detail-type" = ["AWS API Call via CloudTrail"]
       detail        = { eventName = ["CreateUser", "CreateAccessKey", "CreateLoginProfile"] }
     }
-    # GitHubActionsPlan · GitHubActionsApply · GitHubActionsNightlyCheck
+    # GitHubActionsPlan · GitHubActionsApply
     ci-role-change = {
       source        = ["aws.iam"]
       "detail-type" = ["AWS API Call via CloudTrail"]
