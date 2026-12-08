@@ -126,7 +126,7 @@ terraform apply
 | 언제 | 동작 | 비고 |
 |---|---|---|
 | 아침 켜기 | Actions → `terraform-apply` → Run workflow(main), 입력 `UP` | 00 → 10 → **20 · 30 동시**(#151) plan → apply. plan에 destroy(교체 포함)가 있으면 그 스택에서 멈춤. 30-data는 20-cluster 출력을 읽지 않음(DB 출처 = 사설 서브넷 대역) |
-| 켤 때(25-addons) | **`UP`이 30 다음에 함께 적용**(#93) — 실행 중에만 EKS API를 열고(러너 IP `/32` · 적용 역할 임시 액세스 항목) 끝나면 되돌림. 그 전에 **입구 점검**(#248, `.github/scripts/ingress-check.sh`) — LBC 웹훅 인증서 일치, Gateway · TargetGroupBinding 이 HTTPRoute 수만큼 준비될 때까지(최대 20분) 기다리고, 안 되면 실패 경보 | Argo CD · 루트 Application. 로컬에서 직접 할 때는 `envs/dev/25-addons/README.md` |
+| 켤 때(25-addons) | **`UP`이 30 다음에 함께 적용**(#93) — 실행 중에만 EKS API를 열고(러너 IP `/32` · 적용 역할 임시 액세스 항목) 끝나면 되돌림. 그 전에 **입구 점검**(#248, `.github/scripts/ingress-check.sh`) — LBC 웹훅 인증서 일치, Gateway · TargetGroupBinding 이 HTTPRoute 수만큼 준비될 때까지(최대 20분) 기다리고, 안 되면 실패 경보. 이어서 **NetBox 수집**(#254, `.github/scripts/netbox-vpc-sync.sh`) — VPC 대역 · 사설 IP 를 NetBox 에 넣음(실패해도 UP 은 성공, 요약 표에 ❌) | Argo CD · 루트 Application. 로컬에서 직접 할 때는 `envs/dev/25-addons/README.md` |
 | 끌 때(25-addons) | **`DOWN`이 맨 앞에서 함께 정리**(#93) — 임시 허용 → 설계 8.3 1항(루트 자동 동기화 끄기 → 하위 Application 단계별 삭제 · AWS 쪽 0개 확인) → `25-addons` destroy | 8.3 1항이 멈추면 30 · 20 · 10도 지우지 않음(사람이 확인, 가이드 19.7) |
 | 작업 뒤 끄기 | Actions → `emergency-down` → Run workflow(main), 입력 `DOWN` | **30 · 20 동시** → 10 삭제(#151). 그 전에 PVC 삭제(20-cluster README) |
 
