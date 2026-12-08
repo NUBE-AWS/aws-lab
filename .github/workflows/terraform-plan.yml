@@ -5,6 +5,9 @@
 #     · plan 전문은 로그 · 댓글에 남기지 않는다(파일로만 두고 요약만 꺼냄)
 #     · 계정 ID 는 mask-aws-account-id 로, 버킷 이름 · 역할 ARN 은 Secrets 로 가린다
 # - 포크에서 온 PR 은 Secrets · OIDC 토큰을 받지 못하므로 plan · 댓글 job 을 건너뛴다(fmt 만 돈다).
+# - Dependabot PR 도 저장소 Secrets 를 받지 못한다(Dependabot Secrets 만 받음, #239). 바뀐 파일이 모두 .github/ 아래
+#   (액션 고정 해시 올리기)면 AWS plan 으로 확인할 것이 없으므로 「바뀐 스택 없음」으로 두어 plan 을 건너뛰고 gate 는 통과한다.
+#   .github/ 밖을 건드리면 평소대로 plan 을 돌린다(Secrets 가 없어 실패 → 사람이 커밋을 push 하면 사람 권한으로 다시 돈다).
 # - pull_request_target 은 쓰지 않는다(포크 코드가 쓰기 권한으로 돌 수 있음).
 # - 룰셋 필수 검사는 매트릭스 job 이름이 PR 마다 달라 개별로 걸 수 없으므로, 결과를 모으는 「gate」 job 하나를 건다(#34).
 #   gate 판정: fmt · 바뀐 스택 job 이 성공 아니면 실패 / 바뀐 스택이 없으면 통과 / 있는데 plan 이 성공 아니면 실패.
@@ -68,10 +71,19 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           set -euo pipefail
           changed=$(git diff --name-only "$BASE_SHA"..."$HEAD_SHA")
           echo "바뀐 파일:"; echo "$changed"
+
+          # Dependabot 이 .github/ 아래만 바꾼 PR — plan 을 건너뛴다(#239, 위 머리 주석).
+          if [ "$PR_AUTHOR" = "dependabot[bot]" ] && ! echo "$changed" | grep -q -v '^\.github/'; then
+            echo "Dependabot PR, .github/ 아래만 바뀜 — plan 건너뜀"
+            echo "| plan | ⏭️ Dependabot PR(.github/ 아래만 바뀜) — AWS plan 건너뜀(#239) |" >> "$GITHUB_STEP_SUMMARY"
+            echo "stacks=[]" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
 
           # 대상 스택: bootstrap + envs/dev/NN-이름. 25-addons 는 클러스터 API 에 닿아야 해서 제외(설계 7.4).
           all=$( { echo bootstrap; find envs/dev -mindepth 1 -maxdepth 1 -type d -name '[0-9][0-9]-*' | sort; } \
