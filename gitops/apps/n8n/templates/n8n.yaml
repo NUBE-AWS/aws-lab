@@ -75,6 +75,24 @@ spec:
               else
                 echo "Claude API 키 없음 — 자격 증명 건너뜀"
               fi
+              # NetBox API 토큰(#254) — 위와 같은 방식. 헤더 인증(Authorization: Token <값>, NetBox v1 토큰 형식).
+              if [ -s /run/secrets/netbox/token ]; then
+                node -e '
+                  const fs = require("fs");
+                  const tok = fs.readFileSync("/run/secrets/netbox/token", "utf8").trim();
+                  fs.writeFileSync("/cred/netbox.json", JSON.stringify([{
+                    id: {{ .Values.netboxCredential.id | quote }}, name: {{ .Values.netboxCredential.name | quote }},
+                    type: "httpHeaderAuth", data: {name: "Authorization", value: "Token " + tok}
+                  }]), {mode: 0o600});'
+                if n8n import:credentials --input=/cred/netbox.json; then
+                  echo "NetBox 자격 증명 넣음"
+                else
+                  echo "경고: NetBox 자격 증명 넣기 실패 — n8n 은 그대로 기동"
+                fi
+                rm -f /cred/netbox.json
+              else
+                echo "NetBox 토큰 없음 — 자격 증명 건너뜀"
+              fi
               n8n import:workflow --separate --input=/workflows
               # publish 하나가 실패해도 n8n 전체가 뜨지 못하게 하지 않는다(예: Claude 키가 없는 날 팀 채팅만 실패) — 경고만 남긴다.
               {{- range .Values.publishWorkflowIds }}
@@ -90,6 +108,7 @@ spec:
             - {name: rds-ca, mountPath: /etc/rds-ca, readOnly: true}
             - {name: workflows, mountPath: /workflows, readOnly: true}
             - {name: anthropic, mountPath: /run/secrets/anthropic, readOnly: true}
+            - {name: netbox, mountPath: /run/secrets/netbox, readOnly: true}
             - {name: cred, mountPath: /cred}
           resources: &res
             requests: {cpu: 250m, memory: 512Mi}
@@ -139,6 +158,11 @@ spec:
         - name: anthropic
           secret:
             secretName: n8n-anthropic
+            optional: true
+        # NetBox API 토큰(#254) — 위와 같은 이유로 optional.
+        - name: netbox
+          secret:
+            secretName: n8n-netbox
             optional: true
         - name: cred
           emptyDir: {medium: Memory, sizeLimit: 1Mi}

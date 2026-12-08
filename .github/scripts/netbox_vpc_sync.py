@@ -4,14 +4,19 @@
 # - 넣는 것: VPC 대역(container), 서브넷 대역(active), ENI 의 사설 IP(서브넷 접두사 길이로, 예: /24).
 # - 모두 태그 vpc-sync 를 붙인다. 이 스크립트는 이 태그가 붙은 것만 만들고 고친다(사람이 넣은 것은 건드리지 않는다).
 # - 다시 돌 때 AWS 에 없어진 IP 는 지우지 않고 status 를 deprecated 로 바꾼다 — 품질 점검(2단계)에서 「사라진 자원의 IP」로 찾는다.
+# - n8n 읽기 사용자(#254 2단계): DATA["reader_token"] 이 있으면 사용자 n8n-reader(로그인 불가)에 그 값으로 v1 토큰을 등록한다.
+#   권한은 ipam Prefix · IPAddress 보기(view)만, 토큰은 쓰기 불가. 값이 같으면 그대로 두고, 바뀌었으면 옛 토큰을 지우고 새로 만든다.
+#   v1 인 이유: 이 NetBox 설정에 v2 토큰에 필요한 API_TOKEN_PEPPERS 가 없다. n8n 은 「Authorization: Token <값>」으로 보낸다.
 # - 모두 한 트랜잭션 — 중간에 실패하면 아무것도 바뀌지 않는다.
 # - 출력은 마지막 RESULT 줄(개수 JSON)뿐. IP 는 찍지 않는다(Actions 로그가 공개).
 import json
 from collections import Counter
 
 from django.db import transaction
+from core.models import ObjectType
 from extras.models import Tag
 from ipam.models import IPAddress, Prefix
+from users.models import ObjectPermission, Token, User
 
 ROLE_KO = {"public": "공개", "private": "사설", "db": "DB"}
 
@@ -103,6 +108,28 @@ with transaction.atomic():
             a.save()
             ip_deprecated += 1
 
+    # 4. n8n 읽기 사용자 · 토큰
+    reader = "건너뜀(토큰 값 없음)"
+    if DATA.get("reader_token"):
+        user, _ = User.objects.get_or_create(username="n8n-reader")
+        if user.has_usable_password():
+            user.set_unusable_password()
+            user.save()
+        perm, _ = ObjectPermission.objects.get_or_create(
+            name="n8n-reader: IPAM 보기(#254)", defaults={"actions": ["view"]}
+        )
+        perm.object_types.set(ObjectType.objects.filter(app_label="ipam", model__in=["prefix", "ipaddress"]))
+        perm.users.add(user)
+        if Token.objects.filter(user=user, plaintext=DATA["reader_token"]).exists():
+            reader = "그대로"
+        else:
+            Token.objects.filter(user=user).delete()
+            t = Token(user=user, version=1, write_enabled=False, description="n8n NetBox 품질 점검(#254)")
+            t.token = DATA["reader_token"]
+            t.full_clean()
+            t.save()
+            reader = "등록"
+
 print("RESULT " + json.dumps({
     "prefixes": 1 + len(DATA["subnets"]),
     "prefix_created": prefix_created,
@@ -111,4 +138,5 @@ print("RESULT " + json.dumps({
     "ip_updated": ip_updated,
     "ip_deprecated": ip_deprecated,
     "kinds": dict(kinds),
+    "reader": reader,
 }, ensure_ascii=False))
