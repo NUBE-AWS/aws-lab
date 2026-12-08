@@ -1,0 +1,95 @@
+# 시험 앱(#240) — 상태 없는 HTTP 에코 서버(agnhost netexec). HPA 가 CPU 를 보고 1 ~ 10개로 늘린다.
+# - replicas 를 두지 않는다: HPA 가 파드 수를 정한다(Argo CD 밖이라 되돌릴 주체도 없음).
+# - CPU limit 없음 · request 100m — 요청이 몰리면 request 를 넘겨 써서 사용률(request 대비)이 빨리 오른다.
+# - apps NodePool 에만 — 노드가 모자라면 Karpenter 가 늘린다.
+# - ${ECR} 은 적용할 때 바꿔 넣는다(공개 저장소라 계정 ID 를 적지 않음, README).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: echo
+  namespace: load-test
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: echo
+  namespace: load-test
+  labels:
+    app.kubernetes.io/name: echo
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: echo
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: echo
+    spec:
+      serviceAccountName: echo
+      nodeSelector:
+        karpenter.sh/nodepool: apps
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: echo
+          image: ${ECR}/k8s/e2e-test-images/agnhost:2.68.0
+          args: ["netexec", "--http-port=8080", "--udp-port=-1"]
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /hostname # netexec 의 /healthz 는 412 를 돌려준다(2026-12-08 확인)
+              port: http
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: echo
+  namespace: load-test
+spec:
+  selector:
+    app.kubernetes.io/name: echo
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: echo
+  namespace: load-test
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: echo
+  minReplicas: 1
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 60 # 기본 300초 — 시험 시간을 줄이려고 축소 대기를 1분으로

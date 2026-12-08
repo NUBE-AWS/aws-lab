@@ -1,0 +1,93 @@
+# 부하 발생기(#240 2번) — 클러스터 안의 k6 Job 이 시험 앱 Service 로 직접 보낸다.
+# - 밖에서 ALB 로 보내지 않는 이유: ALB 는 허용 IP 하나만 받고, 모든 요청이 Cognito MFA 로그인을 거친다.
+#   이 시험은 입구가 아니라 확장 동작(HPA · Karpenter)을 본다.
+# - 이미지: ghcr 캐시의 grafana/k6 — Docker Hub grafana/k6 와 같은 digest(#240 댓글, 2026-12-08). User 12345.
+# - thresholds 를 넘으면 k6 가 실패 코드로 끝나 Job 이 Failed 가 된다(backoffLimit 0 — 다시 돌리지 않음).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: k6-script
+  namespace: load-test
+data:
+  script.js: |
+    import http from 'k6/http';
+    import { check, sleep } from 'k6';
+
+    export const options = {
+      stages: [
+        { duration: '1m', target: 100 }, // 1분 동안 가상 사용자 0 → 100
+        { duration: '4m', target: 100 }, // 4분 유지 — HPA · Karpenter 가 반응할 시간
+        { duration: '1m', target: 0 },   // 1분 동안 줄이기
+      ],
+      thresholds: {
+        http_req_duration: ['p(95)<500'], // 95% 요청이 500ms 안
+        http_req_failed: ['rate<0.01'],   // 오류율 1% 미만
+      },
+      summaryTrendStats: ['avg', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'],
+    };
+
+    export default function () {
+      const res = http.get('http://echo.load-test.svc:8080/echo?msg=load-test');
+      check(res, { 'status 200': (r) => r.status === 200 });
+      sleep(0.1);
+    }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: k6
+  namespace: load-test
+automountServiceAccountToken: false
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: k6
+  namespace: load-test
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: k6
+    spec:
+      serviceAccountName: k6
+      restartPolicy: Never
+      nodeSelector:
+        karpenter.sh/nodepool: apps
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 12345
+        runAsGroup: 12345
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: k6
+          image: ${ECR}/ghcr/grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
+          args: ["run", "--no-usage-report", "/scripts/script.js"]
+          env:
+            - name: HOME
+              value: /tmp
+          resources:
+            requests:
+              cpu: 500m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: script
+          configMap:
+            name: k6-script
+        - name: tmp
+          emptyDir: {}

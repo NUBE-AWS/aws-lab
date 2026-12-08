@@ -1,0 +1,61 @@
+# 부하 시험 · 자동 확장 시연(#240) — 임시 네임스페이스. Argo CD 밖에서 kubectl 로 적용하고, 끝나면 네임스페이스째 지운다.
+# - nube.io/security-tier: restricted → 기준 계층 기본 거부 · 관리자 계층 DNS 허용 · 메타데이터 차단(ClusterNetworkPolicy)이 자동으로 걸린다.
+# - PSA 는 enforce 까지 restricted(업무 네임스페이스는 enforce baseline · warn/audit restricted) — 시험 파드는 처음부터 restricted 로 쓴다.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: load-test
+  labels:
+    nube.io/security-tier: restricted
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
+---
+# 파드가 아닌 출처(ALB · 노드)까지 막는 네임스페이스 기본 거부 — base 가 업무 네임스페이스에 두는 것과 같다.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: load-test
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# 시험 흐름 하나만: k6 → 시험 앱 8080. (DNS 는 관리자 계층이 이미 허용)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: echo-from-k6
+  namespace: load-test
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: echo
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: k6
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: k6-to-echo
+  namespace: load-test
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: k6
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: echo
+      ports:
+        - protocol: TCP
+          port: 8080

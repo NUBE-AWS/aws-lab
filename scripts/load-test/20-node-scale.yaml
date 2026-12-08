@@ -1,0 +1,51 @@
+# Karpenter 노드 확장 · 축소 시험(#240 1번) — 아무 일도 하지 않는 pause 파드가 CPU 1 · 메모리 1Gi 를 요청한다.
+# - 처음엔 0개. kubectl scale 로 3개 → 남는 용량이 없으면 Karpenter 가 apps 노드를 더한다 → 0개 → 빈 노드 회수(WhenEmpty, 1분).
+# - apps NodePool 상한은 vCPU 8 — 지금 쓰는 만큼을 빼면 늘릴 수 있는 양이 정해진다(README).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: node-filler
+  namespace: load-test
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: node-filler
+  namespace: load-test
+  labels:
+    app.kubernetes.io/name: node-filler
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: node-filler
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: node-filler
+    spec:
+      serviceAccountName: node-filler
+      nodeSelector:
+        karpenter.sh/nodepool: apps
+      terminationGracePeriodSeconds: 0
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65535
+        runAsGroup: 65535
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: pause
+          image: ${ECR}/k8s/pause:3.10.2
+          resources:
+            requests:
+              cpu: "1"
+              memory: 1Gi
+            limits:
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
