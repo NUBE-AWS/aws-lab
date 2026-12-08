@@ -1,0 +1,225 @@
+{
+  "id": "AwsLabNbQual001",
+  "name": "NetBox 데이터 품질 점검 (서브넷 사용률 · deprecated IP)",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "8b1d3c4e-5f60-4a71-9b82-0c1d2e3f5b01",
+      "name": "매시간",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -100
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "8b1d3c4e-5f60-4a71-9b82-0c1d2e3f5b02",
+      "name": "수동 실행",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://netbox.netbox.svc:8080/api/ipam/prefixes/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "tag",
+              "value": "vpc-sync"
+            },
+            {
+              "name": "limit",
+              "value": "1000"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Host",
+              "value": "netbox.aws.nube.it.kr"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "8b1d3c4e-5f60-4a71-9b82-0c1d2e3f5b03",
+      "name": "대역 읽기",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "AwsLabNetBox0001",
+          "name": "NetBox (aws-lab)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "http://netbox.netbox.svc:8080/api/ipam/ip-addresses/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "tag",
+              "value": "vpc-sync"
+            },
+            {
+              "name": "limit",
+              "value": "1000"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Host",
+              "value": "netbox.aws.nube.it.kr"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "8b1d3c4e-5f60-4a71-9b82-0c1d2e3f5b04",
+      "name": "IP 읽기",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "AwsLabNetBox0001",
+          "name": "NetBox (aws-lab)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// NetBox 데이터 품질 점검(#254) — 서브넷 사용률 · deprecated IP. 데이터는 UP 의 NetBox 수집(vpc-sync 태그)이 넣는다.\nconst THRESHOLD = 80;     // 사용률 경고 기준(%)\nconst AWS_RESERVED = 5;   // AWS 가 서브넷마다 예약하는 IP 수(네트워크 · 라우터 · DNS · 예비 · 브로드캐스트)\n\nconst toInt = (ip) => ip.split('.').reduce((n, o) => n * 256 + Number(o), 0);\nconst pBody = $('대역 읽기').first().json;\nconst iBody = $('IP 읽기').first().json;\nconst prefixes = pBody.results;\nconst ips = iBody.results;\nconst problems = [];\n\n// 데이터 자체 확인 — 비어 있거나 목록이 잘렸으면 점검 결과를 믿을 수 없다.\nif (prefixes.length === 0) problems.push('수집 데이터 없음(UP 의 「NetBox 수집」 단계 확인)');\nif (pBody.count > prefixes.length || iBody.count > ips.length) problems.push('목록이 잘림(limit 1000 초과)');\n\n// 1. 서브넷 사용률 — (active IP + AWS 예약) / 서브넷 크기\nconst active = ips.filter(i => i.status.value === 'active').map(i => toInt(i.address.split('/')[0]));\nconst subnets = prefixes.filter(p => p.status.value === 'active').map(p => {\n  const [net, len] = p.prefix.split('/');\n  const start = toInt(net);\n  const size = 2 ** (32 - Number(len));\n  const used = active.filter(x => x >= start && x < start + size).length + AWS_RESERVED;\n  const pct = Math.round(used / size * 1000) / 10;\n  return { prefix: p.prefix, name: p.description, used, size, pct };\n}).sort((a, b) => b.pct - a.pct);\nconst over = subnets.filter(s => s.pct >= THRESHOLD);\nif (over.length) problems.push(`사용률 ${THRESHOLD}% 이상 서브넷 ${over.length}개`);\n\n// 2. deprecated IP — 수집 때 AWS 에서 사라진 자원의 IP\nconst deprecated = ips.filter(i => i.status.value === 'deprecated')\n  .map(i => ({ address: i.address, description: i.description }));\nif (deprecated.length) problems.push(`deprecated IP ${deprecated.length}개`);\n\nreturn [{ json: {\n  ok: problems.length === 0,\n  summary: problems.length ? problems.join(' · ')\n    : `정상 — 서브넷 ${subnets.length}개 모두 ${THRESHOLD}% 미만, deprecated IP 0개`,\n  threshold: THRESHOLD,\n  ip_total: ips.length,\n  subnets,\n  over,\n  deprecated,\n} }];\n"
+      },
+      "id": "8b1d3c4e-5f60-4a71-9b82-0c1d2e3f5b05",
+      "name": "점검",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 문제가 있으면 이 실행을 실패로 표시한다 — n8n 실행 목록에 빨간색으로 보인다. 자세한 내용은 앞 노드 「점검」의 출력.\nconst r = $input.first().json;\nif (!r.ok) {\n  throw new Error(r.summary);\n}\nreturn $input.all();\n"
+      },
+      "id": "8b1d3c4e-5f60-4a71-9b82-0c1d2e3f5b06",
+      "name": "판정",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "매시간": {
+      "main": [
+        [
+          {
+            "node": "대역 읽기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "수동 실행": {
+      "main": [
+        [
+          {
+            "node": "대역 읽기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "대역 읽기": {
+      "main": [
+        [
+          {
+            "node": "IP 읽기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IP 읽기": {
+      "main": [
+        [
+          {
+            "node": "점검",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "점검": {
+      "main": [
+        [
+          {
+            "node": "판정",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

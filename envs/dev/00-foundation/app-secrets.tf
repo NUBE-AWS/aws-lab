@@ -1,4 +1,4 @@
-# 업무 앱의 빈 비밀(설계 4.4 · 10장 카드 「앱별 빈 비밀」, #80). NetBox 2개 + GLPI 3개(#148 · #222) + n8n 4개(#167).
+# 업무 앱의 빈 비밀(설계 4.4 · 10장 카드 「앱별 빈 비밀」, #80). NetBox 2개 + GLPI 3개(#148 · #222) + n8n 5개(#167 · #254).
 #
 # - Terraform 은 이름 · 설명(자리)만 만들고 값(버전)은 만들지 않는다. ecr.tf 의 ghcr 비밀과 같은 형식.
 #   값을 Terraform 으로 넣으면 상태 파일에 평문으로 남고, 값을 읽는 자원을 두면 PR plan 이 GetSecretValue 거부(#40)로 실패한다.
@@ -10,7 +10,7 @@
 # - 삭제 대기(recovery_window_in_days)는 기본 30일(#80 결정) — 실수로 지운 비밀을 되살릴 여유.
 # - 값 넣기: secret-key · glpi admin · n8n encryption-key · owner · anthropic-api-key 는 사람이 한 번(README 「앱 비밀 값 넣기」),
 #   db 는 db-account Job(gitops 단계).
-# - 비용: 비밀 하나 월 0.40달러 → 9개 월 3.60달러(만드는 순간부터).
+# - 비용: 비밀 하나 월 0.40달러 → 10개 월 4.00달러(만드는 순간부터).
 # - GLPI(#148)
 #   - db: db-account Job 역할의 권한(rds!db-* 읽기 · aws-lab/*/*/db-?????? 쓰기)이 이미 이 이름과 MariaDB 마스터 비밀을
 #     덮으므로 20-cluster 는 바꾸지 않는다.
@@ -27,6 +27,9 @@
 #   - owner: 소유자 계정 JSON {"email","password_hash"} — n8n 이 매일 기동 때 N8N_INSTANCE_OWNER_EMAIL ·
 #     _PASSWORD_HASH 로 덮어쓴다. 평문 비밀번호는 저장하지 않고 bcrypt 해시만(n8n 형식 검사 /^\$2[aby]\$\d{2}\$…{53}$/,
 #     비교 bcryptjs 2.4.3 — $2a · $2b · $2y 모두 받음, n8n@2.49.9 소스 확인). 이메일도 저장소에 적지 않는다.
+#   - netbox-token(#254): n8n 이 NetBox API 를 읽을 때 쓰는 v1 토큰(40자 16진수). NetBox DB 는 매일 새로 만들어지므로
+#     UP 의 NetBox 수집 단계(.github/scripts/netbox_vpc_sync.py)가 매번 읽기 전용 사용자 n8n-reader 에 이 값으로 토큰을 다시 등록하고,
+#     n8n 은 기동 때 같은 값으로 자격 증명을 만든다. 값이 비어 있으면 둘 다 건너뛸 뿐 기동은 막지 않는다. Job 의 쓰기 범위 밖.
 #   - anthropic-api-key: Claude API 키(Anthropic 계정 발급, #167 결정 A안). n8n 은 기동 때 자격 증명으로 가져오고(값이 없으면
 #     자격 증명만 건너뜀), 경보 요약 Lambda(#173)도 이 ARN 하나만 읽을 예정. 키를 바꾸면(유출 · 교체) 두 곳 모두 다음 기동 · 호출부터
 #     새 값. API 요금은 AWS 크레딧이 아니라 Anthropic 계정 청구 → Anthropic 콘솔 월 사용 한도를 함께 둔다. Job 의 쓰기 범위 밖.
@@ -73,6 +76,10 @@ locals {
     n8n-anthropic-api-key = {
       name        = "aws-lab/n8n/n8n/anthropic-api-key"
       description = "Anthropic (Claude) API key, read by n8n and the alert-summary Lambda. Value is set by a person, not Terraform."
+    }
+    n8n-netbox-token = {
+      name        = "aws-lab/n8n/n8n/netbox-token"
+      description = "NetBox API v1 token (40 hex chars) for the n8n read-only check, re-registered in NetBox on every UP (#254). Value is set once by a person, not Terraform."
     }
   }
 }

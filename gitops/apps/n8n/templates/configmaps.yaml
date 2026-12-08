@@ -18,6 +18,9 @@ data:
   # 수동 실행 전용(트리거가 「수동」이라 publish 하지 않음 — 누를 때만 API 요금).
   claude-test.json: |
     {{- .Files.Get "files/workflows/claude-test.json" | nindent 4 }}
+  # NetBox 데이터 품질 점검(#254) — 매시간 + 수동. 서브넷 사용률 · deprecated IP. 결과는 실행 기록, 문제가 있으면 그 실행을 실패로 표시.
+  netbox-quality.json: |
+    {{- .Files.Get "files/workflows/netbox-quality.json" | nindent 4 }}
 ---
 apiVersion: v1
 kind: ConfigMap

@@ -326,6 +326,7 @@ slack_graph_channel_id = "C..."
 | `aws-lab/n8n/n8n/encryption-key` | 사람이 **한 번**, **다시 넣지 않음**(아래 「n8n 비밀」) — 저장된 자격 증명을 암호화하는 키 |
 | `aws-lab/n8n/n8n/owner` | 사람이 한 번(바꿀 수 있음, 아래 「n8n 비밀」) — 소유자 이메일 + bcrypt 해시(JSON) |
 | `aws-lab/n8n/n8n/anthropic-api-key` | 사람이 한 번(바꿀 수 있음, 아래 「n8n 비밀」) — Claude API 키. n8n · 경보 요약 Lambda(#173)가 함께 씀 |
+| `aws-lab/n8n/n8n/netbox-token` | 사람이 한 번(바꿀 수 있음, 아래 「n8n 비밀」) — n8n 의 NetBox 품질 점검용 읽기 토큰(#254). UP 의 NetBox 수집이 매번 NetBox 에 등록 |
 
 `secret-key` 넣기 — 무작위 값을 임시 파일로만 다뤄 화면 · 명령 기록에 남기지 않습니다:
 
@@ -437,6 +438,21 @@ Remove-Item $f; Remove-Variable s
 - 이 용도 전용 키를 새로 발급합니다(다른 곳에서 쓰는 키를 재사용하지 않음) — 새면 이 키만 폐기하면 됩니다.
 - 바꾸고 싶으면(유출 · 교체) Anthropic 콘솔에서 옛 키를 폐기한 뒤 새 값을 다시 넣습니다 — n8n은 다음 기동, Lambda는 다음 호출부터 적용됩니다.
 - 들어갔는지 확인(값을 읽지 않음): `aws secretsmanager describe-secret --secret-id aws-lab/n8n/n8n/anthropic-api-key --query "length(VersionIdsToStages)"` → `1` 이상
+
+**`netbox-token`**(#254) — n8n 의 NetBox 데이터 품질 점검(워크플로 「NetBox 데이터 품질 점검」, 매시간)이 NetBox API 를 읽을 때 쓰는 토큰입니다. 40자 16진수 무작위 값을 한 번 넣습니다. NetBox DB 는 매일 새로 만들어지므로, UP 의 「NetBox 수집」 단계가 매번 읽기 전용 사용자 `n8n-reader`(IPAM 대역 · IP 보기만, 쓰기 불가)에 이 값으로 토큰을 다시 등록하고, n8n 은 기동할 때 같은 값으로 자격 증명 「NetBox (aws-lab)」을 만듭니다. 비어 있으면 둘 다 건너뛰고 점검 워크플로만 인증 오류로 실패합니다.
+
+```powershell
+$f = New-TemporaryFile
+$b = New-Object byte[] 20
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+(-join ($b | ForEach-Object { $_.ToString('x2') })) | Set-Content -NoNewline -Encoding ascii $f   # 40자 16진수(NetBox v1 토큰 형식)
+aws secretsmanager put-secret-value --secret-id aws-lab/n8n/n8n/netbox-token --secret-string "file://$f" --query VersionId --output text
+Remove-Item $f
+```
+
+- 바꾸면: n8n 은 다음 기동, NetBox 는 다음 UP 부터 새 값. 클러스터가 켜져 있는 중에 바꿨다면 n8n 을 다시 시작하고 UP 을 한 번 더 실행합니다.
+- 점검 결과는 n8n 실행 목록에서 봅니다. 문제(사용률 80% 이상 서브넷 · deprecated IP · 수집 데이터 없음)가 있으면 그 실행이 실패(빨간색)로 표시되고, 자세한 내용은 노드 「점검」의 출력에 있습니다.
+- 들어갔는지 확인(값을 읽지 않음): `aws secretsmanager describe-secret --secret-id aws-lab/n8n/n8n/netbox-token --query "length(VersionIdsToStages)"` → `1` 이상
 
 ## 야간 점검 메일이 오면
 

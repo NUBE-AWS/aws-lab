@@ -60,7 +60,16 @@ left=$(( deadline - $(date +%s) ))
 kubectl wait -n netbox --for=condition=Available deploy/netbox --timeout="${left}s" > /dev/null \
   || fail "netbox 가 Available 이 되지 않음"
 
-# 3. 파드 안 Django 셸에 넘기기 — 데이터는 base64 로 감싸 따옴표 · 줄바꿈 문제를 없앤다
+# 3. n8n 읽기 토큰(#254 2단계) — External Secrets 가 만든 Secret n8n/n8n-netbox 에서 읽는다. 없으면 읽기 사용자 등록만 건너뛴다.
+#    값은 로그에 찍지 않는다(::add-mask:: 로 혹시 찍혀도 가려지게).
+token=$(kubectl get secret -n n8n n8n-netbox -o jsonpath='{.data.token}' 2>/dev/null | base64 -d 2>/dev/null | tr -d '[:space:]' || true)
+if [ -n "$token" ]; then
+  echo "::add-mask::$token"
+  [[ "$token" =~ ^[0-9a-f]{40}$ ]] || fail "n8n-netbox 토큰 형식이 40자 16진수가 아님"
+fi
+data=$(jq --arg t "$token" '. + {reader_token: $t}' <<<"$data")
+
+# 4. 파드 안 Django 셸에 넘기기 — 데이터는 base64 로 감싸 따옴표 · 줄바꿈 문제를 없앤다
 b64=$(printf '%s' "$data" | base64 -w0)
 out=$( { echo "import base64, json; DATA = json.loads(base64.b64decode('$b64'))"; cat "$HERE/netbox_vpc_sync.py"; } \
   | kubectl exec -i -n netbox deploy/netbox -c netbox -- \
@@ -71,7 +80,7 @@ out=$( { echo "import base64, json; DATA = json.loads(base64.b64decode('$b64'))"
 
 result=$(echo "$out" | sed -n 's/^RESULT //p' | tail -1)
 [ -n "$result" ] || fail "결과 줄(RESULT) 없음"
-line=$(jq -r '"대역 \(.prefixes) (새 \(.prefix_created)) · IP \(.ips) (새 \(.ip_created) · 갱신 \(.ip_updated) · deprecated \(.ip_deprecated))"' <<<"$result")
+line=$(jq -r '"대역 \(.prefixes) (새 \(.prefix_created)) · IP \(.ips) (새 \(.ip_created) · 갱신 \(.ip_updated) · deprecated \(.ip_deprecated)) · n8n 읽기 토큰 \(.reader)"' <<<"$result")
 kinds=$(jq -r '.kinds | to_entries | map("\(.key) \(.value)") | join(" · ")' <<<"$result")
 echo "NetBox 수집 완료 — $line"
 echo "종류별 — $kinds"
