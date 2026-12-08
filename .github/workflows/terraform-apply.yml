@@ -330,6 +330,14 @@ jobs:
         timeout-minutes: 25
         run: bash .github/scripts/ingress-check.sh
 
+      # NetBox 수집(#254) — VPC 대역 · 사설 IP 를 NetBox 에 넣는다(DB 가 매일 새로 만들어지므로 UP 마다).
+      # 업무 데이터 채우기라 클러스터 준비와는 별개 — 실패해도 UP 은 성공으로 두고, 요약 표에 ❌ 로 남긴다.
+      - name: NetBox 수집(#254)
+        if: steps.addons.outputs.run == 'true'
+        continue-on-error: true
+        timeout-minutes: 20
+        run: bash .github/scripts/netbox-vpc-sync.sh
+
       # 앞 단계가 실패해도 임시 허용을 되돌린다(액세스 항목 삭제 · 허용 목록을 두 사람 주소로).
       - name: EKS 임시 허용 되돌리기(#93)
         if: always() && steps.addons.outputs.run == 'true'
