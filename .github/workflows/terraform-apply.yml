@@ -323,6 +323,13 @@ jobs:
           echo "| \`$s\` | ✅ $counts |" >> "$GITHUB_STEP_SUMMARY"
           echo "적용 완료 — $counts"
 
+      # 입구 점검(#248) — LBC 웹훅 인증서가 맞는지, Gateway · TargetGroupBinding 이 HTTPRoute 수만큼 준비됐는지.
+      # 25-addons 가 「변경 없음」이어도 돈다. 실패하면 실패 경보(#203)가 가고, 복구는 #248 「복구」.
+      - name: 입구 점검(#248)
+        if: steps.addons.outputs.run == 'true'
+        timeout-minutes: 25
+        run: bash .github/scripts/ingress-check.sh
+
       # 앞 단계가 실패해도 임시 허용을 되돌린다(액세스 항목 삭제 · 허용 목록을 두 사람 주소로).
       - name: EKS 임시 허용 되돌리기(#93)
         if: always() && steps.addons.outputs.run == 'true'
