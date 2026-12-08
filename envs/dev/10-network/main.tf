@@ -85,9 +85,31 @@ module "vpc_endpoints" {
       policy              = data.aws_iam_policy_document.guardduty_endpoint.json
       tags                = { Name = "${local.name}-guardduty-data" }
     }
+
+    # n8n → Slack 알림(#257) — n8n 이 STS(알림 역할로 바꾸기) · SNS(aws-lab-alerts 발행)를 인터넷 없이 부르는 곳.
+    # - 비공개 DNS 켬: VPC 안에서 sts · sns.<리전>.amazonaws.com 이 이 엔드포인트 주소로 풀린다(n8n 설정을 바꾸지 않아도 됨).
+    #   VPC 안의 다른 호출자(노드 · 다른 파드)도 이 두 서비스는 이 엔드포인트로 간다.
+    # - AZ 1개(첫 사설 서브넷 = 2a)만 — 비용(2026-12-08 결정). 다른 AZ 파드는 AZ 를 건너 쓴다(AZ 간 전송 요금, 알림 몇 건이라 작음).
+    #   2a 가 멈추면 VPC 안의 STS · SNS 호출이 모두 실패한다(알림 · AssumeRole). Pod Identity 자격 증명 자체는 에이전트가 주므로 영향 없음.
+    # - 정책: 이 계정 주체만(guardduty_data 와 같은 문서).
+    # - 요금: 인터페이스 엔드포인트 AZ 하나당 시간 요금 + GB 당 처리 요금 → 2개, 켠 시간만.
+    sts = {
+      service             = "sts"
+      private_dns_enabled = true
+      subnet_ids          = [module.vpc.private_subnets[0]]
+      policy              = data.aws_iam_policy_document.guardduty_endpoint.json
+      tags                = { Name = "${local.name}-sts" }
+    }
+    sns = {
+      service             = "sns"
+      private_dns_enabled = true
+      subnet_ids          = [module.vpc.private_subnets[0]]
+      policy              = data.aws_iam_policy_document.guardduty_endpoint.json
+      tags                = { Name = "${local.name}-sns" }
+    }
   }
 
-  # 인터페이스 엔드포인트(guardduty-data)용 보안 그룹 — 게이트웨이 엔드포인트(s3)에는 붙지 않는다.
+  # 인터페이스 엔드포인트(guardduty-data · sts · sns)용 보안 그룹 — 게이트웨이 엔드포인트(s3)에는 붙지 않는다.
   create_security_group      = true
   security_group_name_prefix = "${local.name}-vpce-"
   security_group_description = "Interface VPC endpoints: HTTPS from the VPC"

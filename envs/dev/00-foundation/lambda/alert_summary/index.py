@@ -268,6 +268,19 @@ def _nightly_leftover(e):
     return "야간 점검 남은 과금 자원 " + str(sum(counts.values())) + "개", f
 
 
+# n8n 워크플로가 보내는 알림(#257) — n8n 의 SNS 노드가 aws-lab-alerts 로 발행한다.
+# 모양: {"detail-type": "aws-lab n8n Notice", "source": "aws-lab.n8n",
+#        "detail": {"workflow", "status"(문제 · 정상), "summary", "time"}} — 이 네 필드(글자)만 쓰고 나머지는 버린다.
+N8N_NOTICE = "aws-lab n8n Notice"
+
+
+def _n8n_notice(e):
+    d = e.get("detail") or {}
+    f = _pick(d, {"workflow": ("workflow",), "status": ("status",), "summary": ("summary",), "time": ("time",)})
+    f = {k: v for k, v in f.items() if isinstance(v, str)}
+    return "n8n " + str(f.get("workflow", "")) + " " + str(f.get("status", "")), f
+
+
 def _rds_event(e):
     d = e.get("detail") or {}
     f = _pick(
@@ -324,6 +337,7 @@ _EVENT_TYPES = {
     "ECR Image Scan": _ecr_scan,
     CI_FAILURE: _ci_failure,
     NIGHTLY_LEFTOVER: _nightly_leftover,
+    N8N_NOTICE: _n8n_notice,
     "RDS DB Instance Event": _rds_event,
     "AWS Health Event": _health,
 }
@@ -523,6 +537,7 @@ SLACK_TOPICS = {
     "CloudWatch Alarm": "ops",
     CI_FAILURE: "ops",
     NIGHTLY_LEFTOVER: "cost",  # 밤새 요금이 나가는 문제
+    N8N_NOTICE: "ops",  # n8n 워크플로 알림(#257)
     "RDS DB Instance Event": "ops",
     "AWS Health Event": "ops",
 }

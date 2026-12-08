@@ -1,6 +1,7 @@
-# 워크로드 Pod Identity 역할 4개(설계 4.2 · 10장 카드 「나머지 Pod Identity 역할」, 가이드 11장 3단계, #81)
+# 워크로드 Pod Identity 역할 5개(설계 4.2 · 10장 카드 「나머지 Pod Identity 역할」, 가이드 11장 3단계, #81)
 #
-# - ServiceAccount 마다 역할 하나, 권한은 그 컨트롤러 · Job 이 쓰는 것만. 업무 앱 파드에는 역할을 주지 않는다.
+# - ServiceAccount 마다 역할 하나, 권한은 그 컨트롤러 · Job 이 쓰는 것만. 업무 앱 파드에는 역할을 주지 않는다
+#   — 예외 하나: n8n(Slack 알림, n8n-notify.tf).
 # - 신뢰 정책은 ebs-csi.tf · karpenter.tf 와 같은 세 조건(클러스터 · 네임스페이스 · ServiceAccount).
 #   연결(association)은 「어느 ServiceAccount 에 줄지」, 신뢰 조건은 「정말 그 ServiceAccount 인지」를 본다 — 이중 잠금.
 # - 역할 · 정책 · 연결이 같은 맵 local.workload_roles 를 돈다. 키(lbc 등)가 자원 주소라 항목을 더하거나 빼도 다른 항목은 그대로.
@@ -41,6 +42,12 @@ locals {
       namespace       = "platform-jobs"
       service_account = "db-account"
       policy_json     = data.aws_iam_policy_document.db_account.json
+    }
+    # n8n — 업무 앱 중 유일한 예외(Slack 알림). 이 역할 자체는 알림 역할로 바꾸는 것만 할 수 있다(n8n-notify.tf).
+    n8n = {
+      namespace       = "n8n"
+      service_account = "n8n"
+      policy_json     = data.aws_iam_policy_document.n8n.json
     }
   }
 }
