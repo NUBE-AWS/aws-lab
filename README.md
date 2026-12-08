@@ -61,7 +61,7 @@ flowchart LR
 
 ## 디렉터리
 
-`bootstrap/`은 Terraform 상태 버킷, `envs/dev/`는 스택 다섯 개, `gitops/`는 Argo CD가 배포하는 루트 Application · 플랫폼 · 정책 · 업무 앱, `.github/`는 plan · apply · 켜기 · 끄기 · 야간 점검 · 보안 검사 워크플로, `scripts/`는 점검 스크립트입니다.
+`bootstrap/`은 Terraform 상태 버킷, `envs/dev/`는 스택 다섯 개, `gitops/`는 Argo CD가 배포하는 루트 Application · 플랫폼 · 정책 · 업무 앱, `.github/`는 plan · apply · 켜기 · 끄기 · 보안 검사 워크플로, `scripts/`는 점검 스크립트입니다.
 
 ---
 
@@ -181,7 +181,6 @@ CI 역할에는 명시적 거부가 붙어 있습니다(`00-foundation/ci-deny.t
 | 바꾸는 것 | 파일 |
 |---|---|
 | plan · apply 역할(신뢰 정책 · 인라인 정책 · 정책 연결 · 삭제), OIDC 공급자 | `github-oidc.tf` |
-| 야간 점검 역할(신뢰 정책 · 인라인 정책 · 삭제) | `github-nightly.tf` |
 | 거부 문장 자체 | `ci-deny.tf` |
 | CloudTrail 추적 설정 · 중지 · 삭제 | `cloudtrail.tf` |
 | GuardDuty 탐지기 · 기능 켜고 끄기 | `guardduty.tf` |
@@ -264,12 +263,12 @@ Remove-Item $f; Remove-Variable s
 | :-- | :-- |
 | `security` | CloudTrail API 호출 · 콘솔 로그인 · GuardDuty · Access Analyzer · ECR 이미지 스캔 |
 | `cost` | AWS Budgets · 야간 점검 남은 과금 자원(#203) |
-| `ops` | CloudWatch 경보(RDS · Lambda 오류) · CI 실패(UP · DOWN · apply · 야간 점검) · RDS 이벤트 · AWS Health(#203), 허용 목록 밖의 알 수 없는 경보, 그리고 키가 없거나 빈 주제 전부 |
+| `ops` | CloudWatch 경보(RDS · Lambda 오류) · CI 실패(UP · DOWN · apply) · RDS 이벤트 · AWS Health(#203), 허용 목록 밖의 알 수 없는 경보, 그리고 키가 없거나 빈 주제 전부 |
 
-- CI 실패 · 야간 점검 경보에는 실행 기록 · 이슈 링크가 붙습니다(이 저장소 주소 형식일 때만, Claude 에는 보내지 않음). 보내는 쪽(#203):
+- CI 실패 경보에는 실행 기록 링크가 붙습니다(이 저장소 주소 형식일 때만, Claude 에는 보내지 않음). 보내는 쪽(#203):
   - RDS 이벤트 · AWS Health — EventBridge 규칙(`00-foundation/aws-events.tf`, 아래 감시 규칙 표)
-  - CI 실패 — `terraform-apply`(병합 apply · 수동 UP) · `emergency-down` · `nightly-check` 가 실패하면 마지막 단계가 `.github/scripts/notify-alert.sh ci-failure` 로 발행. 입력이 틀린 수동 실행은 알리지 않음
-  - 야간 점검 남은 자원 — `nightly-check` 가 이슈를 만든 뒤 종류 · 개수만 발행(`notify-alert.sh nightly-leftover`, 자원 ID 는 이슈에)
+  - CI 실패 — `terraform-apply`(병합 apply · 수동 UP) · `emergency-down` 이 실패하면 마지막 단계가 `.github/scripts/notify-alert.sh ci-failure` 로 발행. 입력이 틀린 수동 실행은 알리지 않음
+  - 야간 점검 남은 자원 — 점검 Lambda(`00-foundation/nightly-check.tf`)가 종류 · 개수만 발행(#250)
   - 메시지 모양 확인: `notify-alert.sh <종류> --dry-run`(발행 안 함)
 
 - 요약이 실패한 경보도 원래 주제 채널로 갑니다(보안 경보는 요약이 안 돼도 보안 채널에서 봐야 하므로).
@@ -439,13 +438,14 @@ Remove-Item $f; Remove-Variable s
 - 바꾸고 싶으면(유출 · 교체) Anthropic 콘솔에서 옛 키를 폐기한 뒤 새 값을 다시 넣습니다 — n8n은 다음 기동, Lambda는 다음 호출부터 적용됩니다.
 - 들어갔는지 확인(값을 읽지 않음): `aws secretsmanager describe-secret --secret-id aws-lab/n8n/n8n/anthropic-api-key --query "length(VersionIdsToStages)"` → `1` 이상
 
-## 야간 점검 이슈가 오면
+## 야간 점검 메일이 오면
 
-매일 23시(KST) `nightly-check` 워크플로가 서울 리전에 과금 자원(EKS · NAT · 실행 중 EC2 · RDS · 로드 밸런서 · 연결 안 된 EBS · 탄력적 IP)이 남았는지 보고, 남아 있으면 `[야간 점검]` 이슈를 만들거나 열린 이슈에 댓글을 답니다(#28). 자동으로 지우지는 않습니다.
+매일 23:00(KST) EventBridge Scheduler가 점검 Lambda `aws-lab-nightly-check`를 부릅니다(`00-foundation/nightly-check.tf`, #250). Lambda는 서울 리전에 과금 자원(EKS · NAT · 실행 중 EC2 · RDS · 로드 밸런서 · 연결 안 된 EBS · 탄력적 IP)이 남았는지 세어, 남아 있으면 `aws-lab-alerts`로 종류 · 개수를 보냅니다. 원문 메일과 경보 요약(요약 메일 · Slack `cost`)으로 옵니다. 자동으로 지우지는 않습니다.
 
 - 지우는 것을 잊었다면: 설계 8.3 순서(클러스터 자원 정리 → `25` → `30` → `20` → `10`)로 정리
-- 일부러 켜 둔 것이면: 이유를 댓글로 남기고 이슈를 닫음
-- 손으로 돌려 보기: Actions → `nightly-check` → **Run workflow**
+- 일부러 켜 둔 것이면: 넘어감
+- 점검 자체가 실패하면: CloudWatch 경보 `aws-lab-nightly-check-errors`가 옵니다. 로그 그룹 `/aws/lambda/aws-lab-nightly-check`(7일)에서 이유를 봅니다
+- 손으로 돌려 보기: `aws lambda invoke --function-name aws-lab-nightly-check out.json` → `out.json`에 종류별 개수
 
 ## 감시 알림 메일이 오면 (#44)
 

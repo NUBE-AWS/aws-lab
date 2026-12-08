@@ -38,7 +38,6 @@ resource "aws_accessanalyzer_archive_rule" "github_oidc_roles" {
     eq = [
       aws_iam_role.github_plan.arn,
       aws_iam_role.github_apply.arn,
-      aws_iam_role.github_nightly.arn,
     ]
   }
 }

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # 워크플로가 스스로 경보 주제 aws-lab-alerts 로 알린다(#203).
 #
-#   notify-alert.sh ci-failure        — 이 실행이 실패했다(수동 UP · 병합 apply · emergency-down · 야간 점검)
-#   notify-alert.sh nightly-leftover  — 야간 점검이 과금 자원을 찾았다(종류 · 개수만)
+#   notify-alert.sh ci-failure  — 이 실행이 실패했다(수동 UP · 병합 apply · emergency-down)
+#   (야간 점검 남은 자원은 00-foundation 의 점검 Lambda 가 같은 주제로 직접 발행한다, nightly-check.tf)
 #   --dry-run 을 붙이면 발행하지 않고 메시지 JSON 만 출력한다(로컬 확인용, AWS 자격 증명 불필요).
 #
 # 흐름: 이 스크립트 → SNS aws-lab-alerts → 원문 메일 + 경보 요약 Lambda(→ 요약 메일 · Slack).
@@ -18,10 +18,10 @@
 #
 # 환경 변수(GitHub 가 주는 것): GITHUB_WORKFLOW · GITHUB_EVENT_NAME · GITHUB_REF_NAME · GITHUB_SERVER_URL ·
 #   GITHUB_REPOSITORY · GITHUB_RUN_ID · GITHUB_RUN_ATTEMPT · GITHUB_JOB
-# 선택: GH_TOKEN(actions: read — 실패한 단계 이름 찾기), AWS_REGION, ISSUE_URL, COUNTS_JSON(nightly-leftover)
+# 선택: GH_TOKEN(actions: read — 실패한 단계 이름 찾기), AWS_REGION
 set -euo pipefail
 
-kind=${1:?usage: notify-alert.sh ci-failure|nightly-leftover [--dry-run]}
+kind=${1:?usage: notify-alert.sh ci-failure [--dry-run]}
 dry=${2:-}
 region=${AWS_REGION:-ap-northeast-2}
 now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -48,19 +48,6 @@ case "$kind" in
       '{"detail-type": "aws-lab CI Failure", source: "aws-lab.ci",
         detail: {workflow: $workflow, event: $event, branch: $branch, failed_step: $step, time: $time, run_url: $run_url}}')
     subject="[aws-lab] CI failure: ${GITHUB_WORKFLOW:-workflow}"
-    ;;
-  nightly-leftover)
-    counts=${COUNTS_JSON:-"{}"}
-    # 종류 · 개수만(정수) — 그 밖의 값이 섞여 있으면 버린다(Lambda 도 한 번 더 거른다).
-    counts=$(jq -c 'with_entries(select((.key | test("^[a-z0-9-]{1,40}$")) and (.value | type == "number")))' <<< "$counts")
-    msg=$(jq -cn \
-      --argjson counts "$counts" \
-      --arg time "$now" \
-      --arg issue_url "${ISSUE_URL:-}" \
-      --arg run_url "$run_url" \
-      '{"detail-type": "aws-lab Nightly Leftover", source: "aws-lab.nightly",
-        detail: ({counts: $counts, time: $time, run_url: $run_url} + (if $issue_url == "" then {} else {issue_url: $issue_url} end))}')
-    subject="[aws-lab] nightly check: billable resources left"
     ;;
   *)
     echo "::error::알 수 없는 종류: $kind" >&2
