@@ -208,6 +208,8 @@ CloudWatch 경보(#187) — ALARM 으로 바뀔 때만 옵니다(OK 복귀는 �
 
 ALB 경보 세 개는 ALB 이름 없이 Metrics Insights 쿼리(`SCHEMA("AWS/ApplicationELB", LoadBalancer)`)로 계정의 ALB 를 합쳐 봅니다. ALB 가 매일 새로 만들어져도 경보는 그대로 동작하고, 밤이나 요청이 없을 때는 데이터가 없어 OK 로 남습니다. 요청이 적어 비율(성공률)은 경보로 쓰지 않고 건수로 판정합니다.
 
+경보가 울리면 CloudWatch 대시보드 `aws-lab`(`00-foundation/observability.tf`, #244)을 엽니다. 위에서 아래로 입구(ALB 요청 수 · 5xx · 성공률 · 응답 시간 p95 · 대상 그룹별 정상 대상 수), 클러스터(노드 · 네임스페이스별 CPU · 메모리, 파드 재시작 수), DB(RDS CPU · 연결 수 · 남은 저장 공간) 순서로 놓여 있어 바깥에서 안으로 좁혀 갈 수 있습니다. ALB 위젯은 이름 없이 검색 식으로 찾으므로 매일 새로 만들어지는 ALB를 그대로 보여 줍니다. 원인이 앱 쪽으로 보이면 CloudWatch Logs Insights의 저장 쿼리 `aws-lab/` 폴더를 씁니다. 「앱 HTTP 4xx · 5xx」는 NetBox · GLPI 접근 로그를 상태 코드별로 세고, 「앱 5xx 줄」은 실제 요청 줄을, 「앱 오류 줄」은 네임스페이스별 오류 · 예외 줄 수를 보여 줍니다. 「NetworkPolicy 거부 판정」은 판정 기록 스위치(#102)를 켠 날에만 결과가 있고, 실행할 때 로그 그룹 `/aws/eks/aws-lab-dev/cluster`를 직접 고릅니다.
+
 그룹 메일을 바꾸거나 구독이 지워졌을 때만 아래를 다시 합니다. **주제 두 개(`aws-lab-alerts` · `aws-lab-alerts-summary`)에 각각** 합니다.
 
 ⚠️ **확인 메일의 Confirm 링크를 누르지 않습니다.** 링크로 확인한 구독은 메일 아래 **해지 링크로 로그인 없이 해지**됩니다 — 2026-12-02 두 주제의 구독이 이렇게 모두 해지되어 메일이 오지 않았습니다(그룹 구성원이 누르거나 메일 보안 검사기가 링크를 자동으로 열 수 있음, CloudTrail 에도 남지 않음, #187). 대신 CLI 로 확인하면서 **「인증이 있어야 해지」**(`--authenticate-on-unsubscribe true`)를 켭니다 — 그 뒤로는 AWS 권한이 있는 사람만 해지할 수 있습니다.
