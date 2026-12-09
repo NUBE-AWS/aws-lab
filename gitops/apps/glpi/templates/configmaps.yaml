@@ -2,7 +2,7 @@
 # - start.sh: 기본 계정 정리 뒤 supervisord 실행(templates/glpi.yaml 의 args)
 # - supervisord.conf: pidfile 을 /tmp 로(읽기 전용 루트)
 # - zzz-aws-lab.ini: 세션 쿠키 SameSite=Lax · Secure
-# - apache-ports.conf · apache-site.conf: Apache 를 8080 에서(노드 보안 그룹이 노드 ↔ 노드 1025 이상만 허용)
+# - apache-ports.conf · apache-site.conf: Apache 를 8080 에서(노드 보안 그룹이 노드 ↔ 노드 1025 이상만 허용), TLS 1.3(#245)
 # - local_define.php: ALB(공개 서브넷)를 믿을 프록시로 — 대역은 values.yaml 의 publicSubnetCidrs
 apiVersion: v1
 kind: ConfigMap

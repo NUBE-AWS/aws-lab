@@ -7,6 +7,8 @@
 # GLPI 페이지(/status.php · /)는 쓰지 않는다 — 세션 쿠키 Secure 설정 때문에 HTTPS 가 아닌 요청(ALB 상태 검사는 HTTP)을 400 으로
 # 거부한다(2026-12-01 실클러스터에서 확인). 사용자 요청은 ALB 가 X-Forwarded-Proto: https 를 붙이고, ALB(공개 서브넷)를
 # 믿을 프록시로 둬서(local_define.php) 통과한다 — 확인 못 함: 병합 뒤 브라우저 접속으로 확인.
+# 프로토콜 HTTPS(#245): 대상 그룹 · 상태 검사 모두 HTTPS(파드는 자체 서명 — ALB 는 검증하지 않는다). 대상 그룹 프로토콜은 바꿀 수
+# 없는 값이라 바꾸면 LB 컨트롤러가 새 대상 그룹으로 갈아 끼운다(그 사이 잠깐 503 가능). 에이전트 경로(glpi-agent)도 같은 대상 그룹.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -65,5 +67,7 @@ spec:
     name: glpi
   defaultConfiguration:
     targetType: ip
+    protocol: HTTPS
     healthCheckConfig:
       healthCheckPath: /pics/favicon.ico
+      healthCheckProtocol: HTTPS

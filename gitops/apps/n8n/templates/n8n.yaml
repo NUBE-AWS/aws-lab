@@ -8,6 +8,9 @@
 # - 작업 실행기(코드 노드): 기본 internal — 같은 컨테이너의 자식 프로세스, 127.0.0.1:5679(#167 결정 4).
 # - ALB 뒤: 편집기 · 웹훅 주소를 바깥 주소로 고정, N8N_PROXY_HOPS=1(ALB 의 X-Forwarded-* 를 믿음 → Secure 쿠키).
 # - 상태 확인: /healthz(시작 · ALB), /healthz/readiness(DB 연결 포함).
+# - HTTPS(#245): n8n 이 5678 을 TLS 로 받는다(N8N_PROTOCOL=https, N8N_SSL_KEY · N8N_SSL_CERT — 파일 경로를 읽음, 2.49.9
+#   abstract-server.js 확인) — ALB → 파드 구간 암호화. 이미지에 openssl 이 없어 initContainer tls-cert 가 Node 내장 crypto 로
+#   자체 서명 인증서를 만든다(files/gen-cert.js). ALB 는 검증하지 않으므로 구간 암호화이지 파드 인증이 아니다. NetBox · GLPI 와 같다.
 # - strategy Recreate · 복제본 1: 시작 때 import 가 두 파드에서 겹치지 않게.
 # - 배치: 시스템 노드 taint 를 견디지 않으므로 Karpenter 앱 노드 → 이 앱이 뜨는 동안 EC2 요금.
 {{- $ecr := required "ecrRegistry 가 비어 있습니다(루트 값)" .Values.ecrRegistry }}
@@ -41,6 +44,18 @@ spec:
       securityContext:
         {{- include "n8n.podSecurityContext" . | nindent 8 }}
       initContainers:
+        # 자체 서명 인증서(#245) — EC P-256, 30일, 키는 이 파드의 메모리(emptyDir tls)에만. 만든 뒤 자기 검사에 실패하면 기동을 멈춘다.
+        - name: tls-cert
+          image: {{ $img | quote }}
+          securityContext:
+            {{- include "n8n.containerSecurityContext" . | nindent 12 }}
+          command: ["node", "/opt/aws-lab/gen-cert.js", "/tls", "n8n.n8n.svc", "n8n.n8n.svc.cluster.local"]
+          volumeMounts:
+            - {name: tls, mountPath: /tls}
+            - {name: gen-cert, mountPath: /opt/aws-lab, readOnly: true}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 128Mi}
         # Git 의 워크플로를 DB 에 넣고 켠다. CLI 도 먼저 DB 이전 작업을 하므로 첫 기동의 DB 준비를 겸한다.
         # Claude 자격 증명(#167): Secret n8n-anthropic 이 있으면(키 값이 들어 있으면) 자격 증명 「Anthropic (aws-lab)」을 만든다.
         # - 키는 명령 인자 · 환경 변수 · 로그에 두지 않는다: node 가 파일에서 읽어 메모리 전용 emptyDir(cred)에 JSON 을 쓰고,
@@ -135,7 +150,7 @@ spec:
           securityContext:
             {{- include "n8n.containerSecurityContext" . | nindent 12 }}
           ports:
-            - {name: http, containerPort: 5678}
+            - {name: https, containerPort: 5678}
           env:
             {{- include "n8n.env" . | nindent 12 }}
             - {name: N8N_INSTANCE_OWNER_MANAGED_BY_ENV, value: "true"}
@@ -144,19 +159,24 @@ spec:
             - {name: N8N_EDITOR_BASE_URL, value: "https://{{ .Values.host }}/"}
             - {name: N8N_WEBHOOK_URL, value: "https://{{ .Values.host }}/"}
             - {name: N8N_PROXY_HOPS, value: "1"}
+            - {name: N8N_PROTOCOL, value: https}
+            - {name: N8N_SSL_KEY, value: /etc/n8n-tls/tls.key}
+            - {name: N8N_SSL_CERT, value: /etc/n8n-tls/tls.crt}
           volumeMounts:
+            - {name: tls, mountPath: /etc/n8n-tls, readOnly: true}
             - {name: home, mountPath: /home/node/.n8n}
             - {name: cache, mountPath: /home/node/.cache}   # start 가 편집기 정적 자산을 여기에 만든다(읽기 전용 루트 — 2026-12-01 첫 기동 ENOENT)
             - {name: tmp, mountPath: /tmp}
             - {name: secrets, mountPath: /run/secrets/n8n, readOnly: true}
             - {name: rds-ca, mountPath: /etc/rds-ca, readOnly: true}
             - {name: workflows, mountPath: /workflows, readOnly: true}
+          # kubelet 은 HTTPS 프로브의 인증서를 검증하지 않는다.
           startupProbe:
-            httpGet: {path: /healthz, port: http}
+            httpGet: {path: /healthz, port: https, scheme: HTTPS}
             periodSeconds: 10
             failureThreshold: 60
           readinessProbe:
-            httpGet: {path: /healthz/readiness, port: http}
+            httpGet: {path: /healthz/readiness, port: https, scheme: HTTPS}
             periodSeconds: 15
           resources: *res
       volumes:
@@ -182,6 +202,10 @@ spec:
             optional: true
         - name: cred
           emptyDir: {medium: Memory, sizeLimit: 1Mi}
+        - name: tls
+          emptyDir: {medium: Memory, sizeLimit: 1Mi}
+        - name: gen-cert
+          configMap: {name: n8n-gen-cert}
 ---
 apiVersion: v1
 kind: Service
@@ -191,4 +215,4 @@ metadata:
 spec:
   selector: {app: n8n}
   ports:
-    - {name: http, port: 5678, targetPort: http}
+    - {name: https, port: 5678, targetPort: https}   # TLS(#245) — 대상 그룹 프로토콜은 httproute.yaml 의 TargetGroupConfiguration
