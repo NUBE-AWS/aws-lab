@@ -8,6 +8,8 @@
 # - 대상 유형 ip(Gateway 기본값과 같음 — 이 설정이 기본값을 대신할 때를 대비해 여기에도 적음).
 # - 상태 검사 경로 /login/: 기본 경로(/)는 로그인 전 NetBox 가 다른 곳으로 보내(302) 「건강하지 않음」이 될 수 있다.
 #   /login/ 은 200 이고 이미지의 health.sh 와 같은 경로다. ALB 상태 검사의 Host 헤더는 파드 주소라 ALLOWED_HOSTS 의 POD_IP 로 통과.
+# - 프로토콜 HTTPS(#245): 대상 그룹 · 상태 검사 모두 HTTPS. 파드는 자체 서명 인증서(netbox.yaml) — ALB 는 검증하지 않는다.
+#   대상 그룹 프로토콜은 바꿀 수 없는 값이라 바꾸면 LB 컨트롤러가 새 대상 그룹으로 갈아 끼운다(그 사이 잠깐 503 가능).
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -41,5 +43,7 @@ spec:
     name: netbox
   defaultConfiguration:
     targetType: ip
+    protocol: HTTPS
     healthCheckConfig:
       healthCheckPath: /login/
+      healthCheckProtocol: HTTPS

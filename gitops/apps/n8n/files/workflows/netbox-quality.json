@@ -36,7 +36,7 @@
     },
     {
       "parameters": {
-        "url": "http://netbox.netbox.svc:8080/api/ipam/prefixes/",
+        "url": "https://netbox.netbox.svc:8080/api/ipam/prefixes/",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendQuery": true,
@@ -66,6 +66,7 @@
           ]
         },
         "options": {
+          "allowUnauthorizedCerts": true,
           "timeout": 10000
         }
       },
@@ -86,7 +87,7 @@
     },
     {
       "parameters": {
-        "url": "http://netbox.netbox.svc:8080/api/ipam/ip-addresses/",
+        "url": "https://netbox.netbox.svc:8080/api/ipam/ip-addresses/",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendQuery": true,
@@ -116,6 +117,7 @@
           ]
         },
         "options": {
+          "allowUnauthorizedCerts": true,
           "timeout": 10000
         }
       },
