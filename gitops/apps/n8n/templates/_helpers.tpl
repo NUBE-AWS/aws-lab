@@ -35,6 +35,25 @@ n8n.env — 워크플로 가져오기(initContainer)와 본 컨테이너가 함�
 - {name: N8N_LICENSE_AUTO_RENEW_ENABLED, value: "false"}
 # MCP 서버 목록을 api.n8n.io 에서 받는 모듈 — 기동 뒤 시간 초과(6초) 오류로 확인(2026-12-01). 쓰지 않는 기능이라 끈다.
 - {name: N8N_DISABLED_MODULES, value: mcp-registry}
+# AWS 시스템 자격 증명(#257) — 「AWS (Assume Role)」 자격 증명의 Use System Credentials 가 파드의 Pod Identity 자격 증명으로
+# STS AssumeRole 을 하게 한다(기본 꺼짐, n8n 2.49.9 @n8n/config security.config). 파드 역할은 알림 역할로 바꾸는 것만 할 수 있다.
+- {name: N8N_AWS_SYSTEM_CREDENTIALS_ACCESS_ENABLED, value: "true"}
+{{- end -}}
+
+{{/*
+ecrRegistry(<계정 ID>.dkr.ecr.<리전>.amazonaws.com)에서 계정 ID · 리전을 꺼낸다(#257). 계정 ID 를 Git 에 적지 않기 위해.
+*/}}
+{{- define "n8n.awsAccount" -}}
+{{- index (splitList "." (required "ecrRegistry 가 비어 있습니다(루트 값)" .Values.ecrRegistry)) 0 -}}
+{{- end -}}
+{{- define "n8n.awsRegion" -}}
+{{- index (splitList "." (required "ecrRegistry 가 비어 있습니다(루트 값)" .Values.ecrRegistry)) 3 -}}
+{{- end -}}
+{{- define "n8n.notifyRoleArn" -}}
+arn:aws:iam::{{ include "n8n.awsAccount" . }}:role/{{ .Values.notify.roleName }}
+{{- end -}}
+{{- define "n8n.alertsTopicArn" -}}
+arn:aws:sns:{{ include "n8n.awsRegion" . }}:{{ include "n8n.awsAccount" . }}:{{ .Values.notify.topicName }}
 {{- end -}}
 
 {{- define "n8n.podSecurityContext" -}}

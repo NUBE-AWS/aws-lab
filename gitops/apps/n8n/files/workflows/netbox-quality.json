@@ -149,14 +149,89 @@
     },
     {
       "parameters": {
-        "jsCode": "// 문제가 있으면 이 실행을 실패로 표시한다 — n8n 실행 목록에 빨간색으로 보인다. 자세한 내용은 앞 노드 「점검」의 출력.\nconst r = $input.first().json;\nif (!r.ok) {\n  throw new Error(r.summary);\n}\nreturn $input.all();\n"
+        "jsCode": "// 결과가 바뀔 때만 알린다(#257) — 매시간 같은 문제를 반복해 보내지 않는다.\n// - 상태 키: 정상이면 「정상」, 문제면 요약 글(문제 내용이 바뀌어도 알림). 처음(이전 값 없음)은 「정상」으로 본다 →\n//   UP 뒤 첫 실행이 정상이면 조용하고, 문제면 알린다. 문제 → 정상으로 돌아올 때도 알린다.\n// - 이전 값은 워크플로 정적 데이터 — 매시간(활성) 실행에서만 저장된다. 수동 실행은 저장하지 않는다(n8n 동작).\n//   매일 DB 를 새로 만들므로 하루마다 처음부터 다시 본다.\nconst r = $('점검').first().json;\nconst sd = $getWorkflowStaticData('global');\nconst key = r.ok ? '정상' : r.summary;\nconst prev = sd.lastKey ?? '정상';\nsd.lastKey = key;\n// 경보 요약 Lambda 가 읽는 모양(00-foundation lambda/alert_summary — 「aws-lab n8n Notice」, detail 의 네 글자 필드만 씀).\nconst message = JSON.stringify({\n  'detail-type': 'aws-lab n8n Notice',\n  source: 'aws-lab.n8n',\n  detail: {\n    workflow: 'NetBox 품질 점검',\n    status: r.ok ? '정상' : '문제',\n    summary: r.summary,\n    time: new Date().toISOString(),\n  },\n});\nreturn [{ json: { notify: key !== prev, prev, message } }];\n"
+      },
+      "id": "8b1d3c4e-5f60-4a71-9b82-0c1d2e3f5b07",
+      "name": "변화 확인",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8b1d3c4e-5f60-4a71-9b82-0c1d2e3f5c01",
+              "leftValue": "={{ $json.notify }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8b1d3c4e-5f60-4a71-9b82-0c1d2e3f5b08",
+      "name": "알림 필요?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1300,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "assumeRole",
+        "operation": "publish",
+        "topic": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__ALERTS_TOPIC_ARN__"
+        },
+        "subject": "aws-lab n8n Notice",
+        "message": "={{ $json.message }}"
+      },
+      "id": "8b1d3c4e-5f60-4a71-9b82-0c1d2e3f5b09",
+      "name": "Slack 알림 (SNS)",
+      "type": "n8n-nodes-base.awsSns",
+      "typeVersion": 1,
+      "position": [
+        1560,
+        -120
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "awsAssumeRole": {
+          "id": "AwsLabNotify0001",
+          "name": "AWS (aws-lab notify)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 문제가 있으면 이 실행을 실패로 표시한다 — n8n 실행 목록에 빨간색으로 보인다. 자세한 내용은 노드 「점검」의 출력.\n// 알림(#257)은 이 앞에서 끝난다 — 실패로 표시해도 알림은 이미 나갔다.\nconst r = $('점검').first().json;\nif (!r.ok) {\n  throw new Error(r.summary);\n}\nreturn [{ json: r }];\n"
       },
       "id": "8b1d3c4e-5f60-4a71-9b82-0c1d2e3f5b06",
       "name": "판정",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1040,
+        1820,
         0
       ]
     }
@@ -207,6 +282,46 @@
       ]
     },
     "점검": {
+      "main": [
+        [
+          {
+            "node": "변화 확인",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "변화 확인": {
+      "main": [
+        [
+          {
+            "node": "알림 필요?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "알림 필요?": {
+      "main": [
+        [
+          {
+            "node": "Slack 알림 (SNS)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "판정",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack 알림 (SNS)": {
       "main": [
         [
           {

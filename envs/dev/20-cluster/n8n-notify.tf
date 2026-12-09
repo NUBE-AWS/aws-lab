@@ -8,6 +8,8 @@
 #   n8n 에서 이 자격 증명은 어떤 워크플로든 쓸 수 있으므로 「편집기를 쓰는 사람 = 이 주제에 발행할 수 있는 사람」이다.
 # - 주제 정책(00-foundation alerts.tf AccountOwner)이 같은 계정 주체의 발행을 이미 허용하므로 주제 쪽은 바꾸지 않는다.
 # - 네트워크: SNS · STS 는 10-network 의 VPC 엔드포인트(사설 DNS)로 간다 — n8n 에 인터넷을 열지 않는다.
+# - sts:TagSession: Pod Identity 가 붙이는 세션 태그는 모두 transitive 라 역할 체이닝 때 따라간다. 대상 역할의 신뢰 정책에
+#   sts:TagSession 이 없으면 AssumeRole 이 실패한다(EKS 「pod-id-abac」 · 「pod-id-assign-target-role」 문서) — 양쪽에 넣는다.
 
 locals {
   n8n_notify_role_name = "${var.cluster_name}-n8n-notify"
@@ -19,7 +21,7 @@ data "aws_iam_policy_document" "n8n" {
   statement {
     sid       = "AssumeNotifyRoleOnly"
     effect    = "Allow"
-    actions   = ["sts:AssumeRole"]
+    actions   = ["sts:AssumeRole", "sts:TagSession"]
     resources = ["arn:${local.partition}:iam::${local.account_id}:role/${local.n8n_notify_role_name}"]
   }
 }
@@ -28,7 +30,7 @@ data "aws_iam_policy_document" "n8n_notify_trust" {
   statement {
     sid     = "FromN8nPodRoleOnly"
     effect  = "Allow"
-    actions = ["sts:AssumeRole"]
+    actions = ["sts:AssumeRole", "sts:TagSession"]
     principals {
       type        = "AWS"
       identifiers = [aws_iam_role.workload["n8n"].arn]
