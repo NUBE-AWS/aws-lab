@@ -3,7 +3,9 @@
 #
 # 무엇을 보나(모두 맞아야 통과, 기다리는 시간 안에 안 맞으면 실패 → 실패 경보 #203):
 #   1. LBC 웹훅 인증서 — mutating · validating 웹훅 caBundle 과 Secret kube-system/aws-load-balancer-tls 의 CA 가 같다.
-#      다르면 TargetGroupBinding 생성이 x509 오류로 막혀 모든 서비스가 503 이 된다(2026-12-08). 기다려도 풀리지 않으므로 바로 실패.
+#      다르면 TargetGroupBinding 생성이 x509 오류로 막혀 모든 서비스가 503 이 된다(2026-12-08).
+#      Argo CD 가 Secret · 웹훅 설정을 만들고 고쳐 쓰는 수십 초 동안은 잠깐 다를 수 있으므로(2026-12-09) CA_WAIT_SECONDS 동안
+#      다시 비교하고, 그래도 다르면 실패한다 — 진짜 불일치는 기다려도 풀리지 않는다.
 #   2. Gateway gateway/public 이 Accepted=True 이고, 붙은 라우트 수가 클러스터의 HTTPRoute 수와 같다.
 #   3. TargetGroupBinding 수가 HTTPRoute 수 이상이다(라우트마다 대상 그룹 하나 이상).
 #
@@ -13,6 +15,7 @@
 set -euo pipefail
 
 WAIT_SECONDS=${WAIT_SECONDS:-1200} # Argo CD 동기화(wave) · LBC 기동 · ALB 반영까지 — 보통 5~10분
+CA_WAIT_SECONDS=${CA_WAIT_SECONDS:-180} # 세 자원이 생긴 뒤 CA 가 같아지기를 기다리는 시간
 NS_LBC=kube-system
 WEBHOOK=aws-load-balancer-webhook
 SECRET=aws-load-balancer-tls
@@ -27,20 +30,31 @@ fail() {
 deadline=$(( $(date +%s) + WAIT_SECONDS ))
 left() { [ "$(date +%s)" -lt "$deadline" ]; }
 
-# 1. 웹훅 인증서 — 세 자원이 모두 생길 때까지 기다린 뒤 한 번 비교한다.
+# 1. 웹훅 인증서 — 세 자원이 모두 생길 때까지 기다린 뒤, CA_WAIT_SECONDS 동안 같아지기를 기다린다.
 ca_of() { # kind name → caBundle 들(줄마다 하나)
   kubectl get "$1" "$2" -o jsonpath='{range .webhooks[*]}{.clientConfig.caBundle}{"\n"}{end}' 2> /dev/null || true
 }
-while :; do
+read_ca() { # m(mutating) · v(validating) · s(Secret CA)를 다시 읽는다
   m=$(ca_of mutatingwebhookconfiguration "$WEBHOOK")
   v=$(ca_of validatingwebhookconfiguration "$WEBHOOK")
   s=$(kubectl -n "$NS_LBC" get secret "$SECRET" -o jsonpath='{.data.ca\.crt}' 2> /dev/null || true)
+}
+while :; do
+  read_ca
   [ -n "$m" ] && [ -n "$v" ] && [ -n "$s" ] && break
   left || fail "LBC 웹훅 설정 · 인증서 Secret 이 ${WAIT_SECONDS}초 안에 생기지 않음"
   sleep 10
 done
-bad=$(printf '%s\n%s\n' "$m" "$v" | grep -v -c -x -F "$s" || true)
-[ "$bad" -eq 0 ] || fail "LBC 웹훅 caBundle ${bad}개가 인증서 Secret 의 CA 와 다름"
+ca_deadline=$(( $(date +%s) + CA_WAIT_SECONDS ))
+while :; do
+  bad=$(printf '%s\n%s\n' "$m" "$v" | grep -v -c -x -F "$s" || true)
+  [ "$bad" -eq 0 ] && break
+  [ "$(date +%s)" -lt "$ca_deadline" ] \
+    || fail "LBC 웹훅 caBundle ${bad}개가 인증서 Secret 의 CA 와 ${CA_WAIT_SECONDS}초 동안 다름"
+  echo "웹훅 caBundle ${bad}개가 Secret CA 와 다름 — Argo CD 동기화 중일 수 있어 20초 뒤 다시 봄"
+  sleep 20
+  read_ca
+done
 echo "웹훅 인증서 일치"
 
 # 2 · 3. Gateway 와 TargetGroupBinding — 맞을 때까지 기다린다.
