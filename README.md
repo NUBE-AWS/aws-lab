@@ -159,6 +159,7 @@ terraform apply
 | Require branches to be up to date before merging | **끔** | 켜면 병합마다 다른 PR을 모두 최신화 · 재plan해야 하고, 20 · 30 PR은 10-network가 켜져 있을 때만 통과해 번거로움. 병합 뒤 자동 apply가 다시 plan하므로 안전은 줄지 않음 |
 
 - **필수 검사는 병합만 막습니다.** `emergency-down`(끄기)과 아침 켜기(`UP`)는 수동 실행이라 검사와 관계없이 돕니다. 비상시 끄기는 막히지 않습니다.
+- `security-scan`의 **`gitops check`**(#242)는 gitops 차트를 가짜 값으로 렌더링해 두 가지를 검사합니다. kubeconform은 쿠버네티스와 CRD 스키마에 맞지 않는 필드를 잡고, `kyverno test`는 `tests/kyverno`의 예제로 정책 9개 중 8개가 막아야 할 것을 막고 통과시킬 것을 통과시키는지 확인합니다. 정책 식을 고치다 거부가 풀리면 이 검사가 실패합니다. 아직 필수 검사는 아니며, 결과를 보고 #34에서 정합니다.
 - `security-scan`의 **`zizmor`**(워크플로 검사, #87)는 아직 필수 검사가 아닙니다. 결과를 보고 #34에서 정합니다. 경고 줄은 PR 「Files changed」와 Security → Code scanning(분류 `zizmor`)에 보입니다.
 - **비상 우회**(검사가 고장 나 꼭 병합해야 할 때): 저장소 관리자가 Settings → Rules → `main-protect`를 잠시 **Disabled** → 병합 → 바로 다시 **Active**. 룰셋을 끈 일은 **그때마다 이슈에 기록**합니다(언제 · 왜 · 어느 PR). 룰셋 bypass 허용자는 두지 않습니다(각자 자기 PR을 승인 없이 병합할 수 있게 되므로).
 

@@ -1,0 +1,22 @@
+# 예제 자원이 놓인 네임스페이스의 라벨(#242) — 정책의 namespaceSelector 판단에 쓴다. 실제 라벨은 gitops/base/namespaces.yaml.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Value
+metadata:
+  name: values
+namespaceSelector:
+  - name: netbox
+    labels: {kubernetes.io/metadata.name: netbox, nube.io/security-tier: restricted, pod-security.kubernetes.io/enforce: restricted}
+  - name: glpi
+    labels: {kubernetes.io/metadata.name: glpi, nube.io/security-tier: restricted, pod-security.kubernetes.io/enforce: restricted}
+  - name: n8n
+    labels: {kubernetes.io/metadata.name: n8n, nube.io/security-tier: restricted, pod-security.kubernetes.io/enforce: restricted}
+  - name: platform-jobs
+    labels: {kubernetes.io/metadata.name: platform-jobs, nube.io/security-tier: restricted, pod-security.kubernetes.io/enforce: restricted}
+  - name: default
+    labels: {kubernetes.io/metadata.name: default}
+  - name: ns-good
+    labels: {kubernetes.io/metadata.name: ns-good}
+  - name: ns-no-tier
+    labels: {kubernetes.io/metadata.name: ns-no-tier}
+  - name: ns-psa-privileged
+    labels: {kubernetes.io/metadata.name: ns-psa-privileged}

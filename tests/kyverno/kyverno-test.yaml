@@ -1,0 +1,105 @@
+# Kyverno 정책 테스트(#242 1절) — security-scan.yml 의 「gitops check」 잡이 `kyverno test tests/kyverno` 로 돌린다.
+#
+# - 정책은 저장소의 정책을 그대로 쓴다: render-gitops.sh 가 policies 차트 · platform/resources 를 가짜 값으로 렌더링해
+#   ValidatingPolicy 만 .render/kyverno/validating-policies.yaml 에 모은다(이 파일에서 상대 경로). 정책을 고치면 이 테스트가 그 식을 검사한다.
+# - 예제 자원은 resources.yaml, 네임스페이스 라벨은 values.yaml(정책의 namespaceSelector 판단용).
+# - 레지스트리 값은 가짜 값 파일의 ecrRegistry(AWS 문서 예시 계정 111122223333)와 같아야 한다.
+# - 이 테스트가 다루지 않는 것: 특권 · hostNetwork 파드 거부는 Kyverno 가 아니라 Pod Security Admission(네임스페이스 라벨)이 한다.
+#   그 라벨이 빠지지 않게 하는 정책(security-tier-restricted)을 여기서 검사한다. UPDATE 전용 정책(security-tier-immutable)은
+#   이전 객체가 필요해 여기서 다루지 않는다 — eks-drill(#102) 거부 시험에서 확인했다.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: aws-lab-policies
+policies:
+  - ../../.render/kyverno/validating-policies.yaml
+resources:
+  - resources.yaml
+variables: values.yaml
+results:
+  # ── allowed-registries: 이 계정의 ECR · EKS 애드온 레지스트리만
+  - policy: allowed-registries
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [good-app, eks-addon-image]
+    result: pass
+  - policy: allowed-registries
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [docker-hub-image, public-ecr-init, lookalike-registry, other-account-ecr]
+    result: fail
+
+  # ── no-workload-namespaces: default 에는 파드를 두지 않는다
+  - policy: no-workload-namespaces
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [pod-in-default]
+    result: fail
+
+  # ── security-tier-restricted: 업무 네임스페이스는 등급 라벨 + PSA enforce(baseline 이상)
+  - policy: security-tier-restricted
+    isValidatingPolicy: true
+    kind: Namespace
+    resources: [ns-good]
+    result: pass
+  - policy: security-tier-restricted
+    isValidatingPolicy: true
+    kind: Namespace
+    resources: [ns-no-tier, ns-psa-privileged]
+    result: fail
+
+  # ── 배포 표준 3종(netbox · glpi · n8n · platform-jobs)
+  - policy: workload-resources
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [good-app]
+    result: pass
+  - policy: workload-resources
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [no-resources]
+    result: fail
+  - policy: workload-standard
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [good-app]
+    result: pass
+  - policy: workload-standard
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [no-readiness]
+    result: fail
+  - policy: dedicated-sa
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [good-app]
+    result: pass
+  - policy: dedicated-sa
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [default-sa, no-sa]
+    result: fail
+
+  # ── httproute-login-filter: 모든 규칙이 로그인 설정을 가리킨다(예외: glpi/glpi-agent 의 정확 일치 경로 두 개)
+  - policy: httproute-login-filter
+    isValidatingPolicy: true
+    kind: HTTPRoute
+    resources: [route-with-login, glpi-agent]
+    result: pass
+  - policy: httproute-login-filter
+    isValidatingPolicy: true
+    kind: HTTPRoute
+    resources: [route-no-login, route-partly-login, glpi-agent-prefix]
+    result: fail
+
+  # ── externalsecret-own-namespace: aws-lab/<자기 네임스페이스>/ 아래 키만, 이름 검색(find) 금지
+  - policy: externalsecret-own-namespace
+    isValidatingPolicy: true
+    kind: ExternalSecret
+    resources: [es-own]
+    result: pass
+  - policy: externalsecret-own-namespace
+    isValidatingPolicy: true
+    kind: ExternalSecret
+    resources: [es-other-namespace, es-find]
+    result: fail
