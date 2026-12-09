@@ -18,6 +18,7 @@
 # - gitops check(#242): gitops 차트를 같은 가짜 값으로 렌더링해(.github/scripts/render-gitops.sh)
 #     ① kubeconform — 쿠버네티스 · CRD 스키마 검사(CRD 는 datreeio/CRDs-catalog, 스키마가 없는 종류는 건너뛰고 수를 보여 준다)
 #     ② kyverno test — 정책마다 통과 · 거부 예제(tests/kyverno). 정책 식을 바꾸다 거부가 풀리면 여기서 실패한다.
+#   tests/kyverno 는 일부러 정책을 어긴 예제(배포되지 않음)라 Trivy 두 번 실행 모두 --skip-dirs 로 뺀다.
 #   도구는 판 고정 + 체크섬 확인. helm 은 Argo CD repo-server 와 같은 판(v4.3.2), kyverno CLI 는 클러스터와 같은 판(v1.20.0).
 
 name: security-scan
@@ -91,7 +92,7 @@ jobs:
       - name: ① 기록용 — 모든 심각도 → SARIF
         run: |
           trivy --version
-          trivy config --exit-code 0 --helm-values "$TRIVY_HELM_VALUES" --ignorefile .trivyignore.yaml --format sarif --output trivy-config.sarif .
+          trivy config --exit-code 0 --helm-values "$TRIVY_HELM_VALUES" --ignorefile .trivyignore.yaml --skip-dirs tests/kyverno --format sarif --output trivy-config.sarif .
 
       - name: SARIF 업로드(Code scanning)
         if: >-
@@ -107,7 +108,7 @@ jobs:
       - name: ② 판정용 — HIGH · CRITICAL 이 있거나 건너뛴 차트가 있으면 실패
         run: |
           set -o pipefail
-          trivy config --exit-code 1 --severity HIGH,CRITICAL --helm-values "$TRIVY_HELM_VALUES" --ignorefile .trivyignore.yaml --format table . 2>&1 | tee trivy-judge.log
+          trivy config --exit-code 1 --severity HIGH,CRITICAL --helm-values "$TRIVY_HELM_VALUES" --ignorefile .trivyignore.yaml --skip-dirs tests/kyverno --format table . 2>&1 | tee trivy-judge.log
           if grep -q "Skipping chart" trivy-judge.log; then
             echo "::error::Trivy 가 Helm 차트를 건너뛰었습니다(위 WARN 줄). 새 required 키를 .github/trivy-helm-values.yaml 에 가짜 값으로 더합니다(#137)."
             exit 1
