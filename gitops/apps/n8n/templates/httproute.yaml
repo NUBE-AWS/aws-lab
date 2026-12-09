@@ -36,5 +36,7 @@ spec:
     name: n8n
   defaultConfiguration:
     targetType: ip
+    protocol: HTTPS   # #245 — 파드는 자체 서명(ALB 는 검증 안 함). 바꾸면 LB 컨트롤러가 대상 그룹을 갈아 끼운다(잠깐 503 가능).
     healthCheckConfig:
       healthCheckPath: /healthz
+      healthCheckProtocol: HTTPS

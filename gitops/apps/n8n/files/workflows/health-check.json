@@ -22,8 +22,9 @@
     },
     {
       "parameters": {
-        "url": "http://glpi.glpi.svc:8080/pics/favicon.ico",
+        "url": "https://glpi.glpi.svc:8080/pics/favicon.ico",
         "options": {
+          "allowUnauthorizedCerts": true,
           "timeout": 5000
         }
       },
