@@ -67,15 +67,49 @@ count_leftovers() {
   echo "$albs $ec2 $ebs $sg"
 }
 
+# 주인 없는 LBC 보안 그룹 정리(#259) — ALB 가 모두 지워졌는데 LBC 가 공유 백엔드 보안 그룹을 지우지 않고 넘어가는 일이 있다
+# (2026-12-08, 프런트엔드 보안 그룹 삭제 재시도 뒤로 추정). LBC 가 다시 지우지 않으므로 기다려도 남는다.
+# 붙은 ENI 가 없고 다른 보안 그룹 규칙이 가리키지 않는 그룹만 지운다. 하나라도 걸리면 그대로 두고 기다림을 이어 간다.
+# emergency-down.yml 의 마지막 안전망(#154)과 같은 일을 컨트롤러를 지우기 전에 한다. 그룹 ID 는 찍지 않는다(개수만).
+clear_orphan_lbc_sgs() {
+  local sgs g eni ref_in ref_out removed=0 kept=0
+  sgs=$(aws ec2 describe-security-groups --filters "Name=tag:elbv2.k8s.aws/cluster,Values=$CLUSTER" \
+    --query 'SecurityGroups[].GroupId' --output text)
+  for g in $sgs; do
+    eni=$(aws ec2 describe-network-interfaces --filters "Name=group-id,Values=$g" \
+      --query 'length(NetworkInterfaces)' --output text)
+    # 이 그룹을 들어오는 · 나가는 규칙에서 가리키는 다른 보안 그룹 수. 그래도 남은 의존이 있으면 delete 가 DependencyViolation 으로 실패한다.
+    ref_in=$(aws ec2 describe-security-groups --filters "Name=ip-permission.group-id,Values=$g" \
+      --query "length(SecurityGroups[?GroupId!='$g'])" --output text)
+    ref_out=$(aws ec2 describe-security-groups --filters "Name=egress.ip-permission.group-id,Values=$g" \
+      --query "length(SecurityGroups[?GroupId!='$g'])" --output text)
+    if [ "$eni" = 0 ] && [ "$ref_in" = 0 ] && [ "$ref_out" = 0 ] \
+      && aws ec2 delete-security-group --group-id "$g" > /dev/null 2>&1; then
+      removed=$((removed + 1))
+    else
+      kept=$((kept + 1))
+    fi
+  done
+  if [ "$removed" -gt 0 ]; then
+    echo "::warning::ALB 0개인데 LBC 보안 그룹이 남아 ${removed}개를 지웠습니다(#259, 붙은 ENI · 참조 규칙 없음)."
+    summary "| LBC 보안 그룹 | ⚠️ 주인 없이 남은 ${removed}개 삭제(#259) |"
+  fi
+  [ "$kept" -eq 0 ] || echo "LBC 보안 그룹 ${kept}개는 ENI 또는 참조 규칙이 있어 지우지 않음"
+}
+
 wait_no_leftovers() {
-  local c
-  for _ in $(seq 1 40); do
+  local c i
+  for i in $(seq 1 40); do
     read -r alb ec2 ebs sg <<< "$(count_leftovers)"
     c="ALB $alb · Karpenter EC2 $ec2 · EBS $ebs · LBC 보안 그룹 $sg"
     if [ "$alb" = 0 ] && [ "$ec2" = 0 ] && [ "$ebs" = 0 ] && [ "$sg" = 0 ]; then
       echo "클러스터가 만든 AWS 자원 0개($c)"
       summary "| AWS 쪽 확인 | ✅ $c |"
       return 0
+    fi
+    # 보안 그룹만 남은 채 2분(8회째)이 지나면 LBC 가 지우지 않은 것으로 보고 정리한다(#259). 그 전에는 LBC 에 맡긴다.
+    if [ "$i" -ge 8 ] && [ "$alb" = 0 ] && [ "$ec2" = 0 ] && [ "$ebs" = 0 ]; then
+      clear_orphan_lbc_sgs
     fi
     echo "남은 자원 — $c (기다림)"
     sleep 15
