@@ -200,6 +200,11 @@ CloudWatch 경보(#187) — ALARM 으로 바뀔 때만 옵니다(OK 복귀는 �
 | `<DB 식별자>-cpu-high`(`aws-lab-dev-pg` · `aws-lab-dev-maria`) | `30-data/alarms.tf` | CPU 평균 > 80%, 15분 연속 |
 | `<DB 식별자>-storage-low`(`aws-lab-dev-pg` · `aws-lab-dev-maria`) | `30-data/alarms.tf` | 남은 저장 공간 < 2 GiB |
 | `aws-lab-alert-summary-errors` | `00-foundation/alert-summary.tf` | 경보 요약 Lambda 실패 ≥ 1(5분) |
+| `aws-lab-alb-elb-5xx` | `00-foundation/alb-slo.tf` | ALB 가 직접 돌려준 5xx ≥ 5(5분) — 대상 없음 · 모두 비정상(#244) |
+| `aws-lab-alb-target-5xx` | `00-foundation/alb-slo.tf` | 앱(대상) 5xx ≥ 5, 10분 연속(#244) |
+| `aws-lab-alb-slow` | `00-foundation/alb-slo.tf` | 대상 응답 시간 최댓값 > 2초, 15분 연속 — 임시 기준(#244) |
+
+ALB 경보 세 개는 ALB 이름 없이 Metrics Insights 쿼리(`SCHEMA("AWS/ApplicationELB", LoadBalancer)`)로 계정의 ALB 를 합쳐 봅니다. ALB 가 매일 새로 만들어져도 경보는 그대로 동작하고, 밤이나 요청이 없을 때는 데이터가 없어 OK 로 남습니다. 요청이 적어 비율(성공률)은 경보로 쓰지 않고 건수로 판정합니다.
 
 그룹 메일을 바꾸거나 구독이 지워졌을 때만 아래를 다시 합니다. **주제 두 개(`aws-lab-alerts` · `aws-lab-alerts-summary`)에 각각** 합니다.
 
