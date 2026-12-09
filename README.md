@@ -36,7 +36,7 @@ flowchart LR
   PLAT -->|NAT 경유| GH
 ```
 
-사용자의 요청은 ALB 보안 그룹에서 허용 IP인지 확인받고, ACM 인증서로 TLS 연결을 맺은 뒤, Cognito MFA 로그인을 거쳐야 앱 파드에 닿습니다. 클러스터 안은 네임스페이스마다 기본 거부 NetworkPolicy 위에 필요한 흐름만 열고, 앱은 TLS로 RDS에 접속합니다. 파드의 AWS 권한은 EKS Pod Identity로 앱마다 따로 주고, 비밀 값은 External Secrets가 Secrets Manager에서 가져옵니다.
+사용자의 요청은 ALB 보안 그룹에서 허용 IP인지 확인받고, ACM 인증서로 TLS 연결을 맺은 뒤, Cognito MFA 로그인을 거쳐야 앱 파드에 닿습니다. ALB에서 NetBox 파드까지의 구간도 TLS로 암호화합니다(#245). NetBox 파드는 뜰 때마다 자체 서명 인증서를 만들어 메모리에만 두고, ALB는 그 인증서를 검증하지 않으므로 이 구간 TLS는 도청을 막는 암호화이고 파드를 인증하지는 않습니다. GLPI와 n8n은 아직 이 구간이 HTTP이며, 같은 방식으로 넓힐 수 있습니다. 클러스터 안은 네임스페이스마다 기본 거부 NetworkPolicy 위에 필요한 흐름만 열고, 앱은 TLS로 RDS에 접속합니다. 파드의 AWS 권한은 EKS Pod Identity로 앱마다 따로 주고, 비밀 값은 External Secrets가 Secrets Manager에서 가져옵니다.
 
 ## 핵심 설계 결정
 

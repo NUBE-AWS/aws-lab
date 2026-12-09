@@ -6,6 +6,10 @@
 # - ALLOWED_HOSTS: kubelet 프로브 · ALB 상태 검사는 Host 헤더에 파드 주소를 넣으므로 POD_IP 를 더한다($(POD_IP) 는 앞에 정의된
 #   변수만 풀리므로 POD_IP 를 먼저 둔다). 설정 파일이 localhost 를 스스로 더한다.
 # - 상태 확인: /login/ 의 8080(이미지 health.sh 와 같음). 첫 기동은 DB 이전 작업으로 길어 startupProbe 로 최대 600초.
+# - HTTPS(#245): 8080 을 TLS 로 받는다 — ALB → 파드, n8n → NetBox 구간 암호화. initContainer 가 파드가 뜰 때마다 자체 서명
+#   인증서를 만들어 메모리 전용 emptyDir 에 두고, granian 이 환경 변수(GRANIAN_SSL_*)로 읽는다(granian 2.8.8, 최소 TLS 1.3 기본값).
+#   ALB 는 대상 인증서를 검증하지 않으므로(ELB 문서) 이것은 구간 암호화(도청 방지)이지 파드 인증이 아니다. 매일 새 클러스터라
+#   인증서 갱신은 필요 없다(유효 30일). ALB 리스너가 TLS 1.3 정책이라 ALB → 대상 연결도 TLS 1.3 을 쓴다.
 # - strategy Recreate: 미디어 볼륨이 ReadWriteOnce 라 새 파드가 다른 노드에 뜨면 붙지 못한다. 복제본 1.
 # - 배포 표준: 전용 ServiceAccount(토큰 자동 연결 끔) · requests · 메모리 limit · readinessProbe. PSA baseline 통과(특권 없음).
 # - 초기 관리자 계정은 만들지 않는다(SKIP_SUPERUSER) — 기동 뒤 사람이 한 번 만든다(설계 4.4).
@@ -47,27 +51,54 @@ spec:
       enableServiceLinks: false
       securityContext:
         {{- include "netbox.podSecurityContext" . | nindent 8 }}
+      # 자체 서명 인증서 만들기(#245) — 같은 이미지의 openssl. 키는 granian 이 요구하는 PKCS#8(openssl 3 기본), EC P-256.
+      # 이름은 클러스터 안 주소(n8n 이 부르는 netbox.netbox.svc). 키는 이 파드의 메모리(emptyDir tls)에만 있다.
+      initContainers:
+        - name: tls-cert
+          image: {{ $img | quote }}
+          securityContext:
+            {{- include "netbox.containerSecurityContext" . | nindent 12 }}
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 30 \
+                -subj "/CN=netbox.netbox.svc" \
+                -addext "subjectAltName=DNS:netbox.netbox.svc,DNS:netbox.netbox.svc.cluster.local" \
+                -keyout /tls/tls.key -out /tls/tls.crt 2> /dev/null
+              chmod 0400 /tls/tls.key
+              openssl x509 -in /tls/tls.crt -noout -subject -enddate
+          volumeMounts:
+            - {name: tls, mountPath: /tls}
+          resources:
+            requests: {cpu: 50m, memory: 32Mi}
+            limits: {memory: 64Mi}
       containers:
         - name: netbox
           image: {{ $img | quote }}
           securityContext:
             {{- include "netbox.containerSecurityContext" . | nindent 12 }}
           ports:
-            - {name: http, containerPort: 8080}
+            - {name: https, containerPort: 8080}
           env:
             {{- include "netbox.env" . | nindent 12 }}
+            - {name: GRANIAN_SSL_CERTIFICATE, value: /etc/netbox-tls/tls.crt}
+            - {name: GRANIAN_SSL_KEYFILE, value: /etc/netbox-tls/tls.key}
           volumeMounts:
+            - {name: tls, mountPath: /etc/netbox-tls, readOnly: true}
             - {name: secrets, mountPath: /run/secrets, readOnly: true}
             - {name: rds-ca, mountPath: /etc/rds-ca, readOnly: true}
             - {name: media, mountPath: /opt/netbox/netbox/media}
             - {name: tmp, mountPath: /tmp}
             - {name: netbox-config, mountPath: /etc/netbox/config/isolated.py, subPath: isolated.py, readOnly: true}
+          # kubelet 은 HTTPS 프로브의 인증서를 검증하지 않는다.
           startupProbe:
-            httpGet: {path: /login/, port: http}
+            httpGet: {path: /login/, port: https, scheme: HTTPS}
             periodSeconds: 10
             failureThreshold: 60
           readinessProbe:
-            httpGet: {path: /login/, port: http}
+            httpGet: {path: /login/, port: https, scheme: HTTPS}
             periodSeconds: 15
           resources:
             # 메모리: 첫 기동의 DB 이전 작업(migration)이 1Gi 를 넘어 OOMKilled(2026-12-01, PR #134 댓글).
@@ -91,6 +122,8 @@ spec:
         - name: netbox-config
           configMap:
             name: netbox-config
+        - name: tls
+          emptyDir: {medium: Memory, sizeLimit: 1Mi}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -187,7 +220,7 @@ metadata:
 spec:
   selector: {app: netbox}
   ports:
-    - {name: http, port: 8080, targetPort: http}
+    - {name: https, port: 8080, targetPort: https}   # TLS(#245) — 대상 그룹 프로토콜은 httproute.yaml 의 TargetGroupConfiguration
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim

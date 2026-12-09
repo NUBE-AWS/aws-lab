@@ -35,7 +35,7 @@
     },
     {
       "parameters": {
-        "url": "http://netbox.netbox.svc:8080/login/",
+        "url": "https://netbox.netbox.svc:8080/login/",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -46,6 +46,7 @@
           ]
         },
         "options": {
+          "allowUnauthorizedCerts": true,
           "timeout": 5000
         }
       },
