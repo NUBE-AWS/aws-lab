@@ -7,6 +7,8 @@
 #   워크플로가 바깥 API 를 불러야 하면 그 대상만 PR 로 더한다.
 # - 바깥 대상 1: Claude API(#167 결정 A안) — Anthropic API 대역(values anthropicApiCidrs)의 443 만. NAT 를 거쳐 나간다.
 #   이름(api.anthropic.com)이 아니라 대역으로 막으므로, 이 대역 안의 다른 Anthropic 주소도 열린다(받아들인 범위).
+# - Slack 알림(#257): Pod Identity 에이전트 169.254.170.23:80(자격 증명 — 이 정책이 막는 것을 확인, 2026-12-09) +
+#   STS · SNS VPC 엔드포인트 서브넷(values notify.endpointCidrs)의 443. 인터넷은 그대로 막힌다.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -56,6 +58,16 @@ spec:
         - {protocol: TCP, port: 8080}
     - to:
         {{- range .Values.anthropicApiCidrs }}
+        - ipBlock: {cidr: {{ . | quote }}}
+        {{- end }}
+      ports:
+        - {protocol: TCP, port: 443}
+    - to:
+        - ipBlock: {cidr: 169.254.170.23/32}
+      ports:
+        - {protocol: TCP, port: 80}
+    - to:
+        {{- range .Values.notify.endpointCidrs }}
         - ipBlock: {cidr: {{ . | quote }}}
         {{- end }}
       ports:

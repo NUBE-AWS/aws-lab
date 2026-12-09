@@ -29,6 +29,20 @@ netboxCredential:
   id: AwsLabNetBox0001
   name: NetBox (aws-lab)
 
+# Slack 알림(#257) — n8n 이 SNS aws-lab-alerts 에 발행 → 경보 요약 Lambda → Slack ops. AWS 쪽은 20-cluster n8n-notify.tf · 10-network 엔드포인트.
+# - credential: 「AWS (Assume Role)」 자격 증명 id · 이름(files/workflows/netbox-quality.json 이 이 id 로 찾는다). 비밀 값 없음 —
+#   Pod Identity(aws-lab-dev-n8n) → AssumeRole(roleName). 역할 ARN · 주제 ARN 은 ecrRegistry 의 계정 ID 로 만든다(_helpers.tpl).
+# - roleName: 20-cluster 출력 n8n_notify_role_name 과 같아야 한다(클러스터 이름이 바뀌면 함께 바꾼다).
+# - endpointCidrs: STS · SNS 인터페이스 엔드포인트가 있는 서브넷(10-network: 사설 서브넷 첫 번째, AZ 1개). 엔드포인트 ENI 주소는
+#   만들 때마다 바뀌어 서브넷 대역으로 연다(443 만). 이 대역의 다른 443(노드 · 파드)도 열리는 것은 받아들인 범위.
+notify:
+  credential:
+    id: AwsLabNotify0001
+    name: AWS (aws-lab notify)
+  roleName: aws-lab-dev-n8n-notify
+  topicName: aws-lab-alerts
+  endpointCidrs: ["10.40.16.0/20"]
+
 # 설계 3.1 의 고정 대역(10-network 와 같은 값 — 대역을 바꾸면 함께 바꾼다).
 publicSubnetCidrs: ["10.40.0.0/24", "10.40.1.0/24", "10.40.2.0/24"]
 dbSubnetCidrs: ["10.40.100.0/24", "10.40.101.0/24", "10.40.102.0/24"]

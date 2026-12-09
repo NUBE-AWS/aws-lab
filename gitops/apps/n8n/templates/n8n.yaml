@@ -93,6 +93,22 @@ spec:
               else
                 echo "NetBox 토큰 없음 — 자격 증명 건너뜀"
               fi
+              # Slack 알림용 AWS 자격 증명(#257) — 비밀 값이 없다(Pod Identity 로 받은 자격 증명으로 AssumeRole). 그래도 같은 방식으로 넣는다.
+              node -e '
+                const fs = require("fs");
+                fs.writeFileSync("/cred/notify.json", JSON.stringify([{
+                  id: {{ .Values.notify.credential.id | quote }}, name: {{ .Values.notify.credential.name | quote }},
+                  type: "awsAssumeRole", data: {
+                    region: {{ include "n8n.awsRegion" . | quote }}, useSystemCredentialsForRole: true,
+                    roleArn: {{ include "n8n.notifyRoleArn" . | quote }}, roleSessionName: "n8n-notify"
+                  }
+                }]), {mode: 0o600});'
+              if n8n import:credentials --input=/cred/notify.json; then
+                echo "알림 자격 증명 넣음"
+              else
+                echo "경고: 알림 자격 증명 넣기 실패 — n8n 은 그대로 기동"
+              fi
+              rm -f /cred/notify.json
               n8n import:workflow --separate --input=/workflows
               # publish 하나가 실패해도 n8n 전체가 뜨지 못하게 하지 않는다(예: Claude 키가 없는 날 팀 채팅만 실패) — 경고만 남긴다.
               {{- range .Values.publishWorkflowIds }}
