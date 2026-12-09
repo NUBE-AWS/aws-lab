@@ -24,3 +24,6 @@ CLAUDE.local.md
 # Lambda zip(archive_file 이 plan 때 만듦, #173)
 **/.build/
 __pycache__/
+
+# gitops 렌더링 결과(#242, CI 의 render-gitops.sh)
+.render/
