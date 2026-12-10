@@ -12,7 +12,7 @@
 #   - guardduty-data 인터페이스 엔드포인트 · 보안 그룹 → 10-network(매일 같이 지워짐, 엔드포인트 요금 없음 — GuardDuty 문서)
 #   - 에이전트 = EKS 애드온 aws-guardduty-agent → 20-cluster(guardduty-agent.tf, 스위치 enable_guardduty_agent)
 # 요금: 런타임 모니터링은 vCPU 시간 과금. 2026-12-03 조회 무료 체험 30일(EKS_RUNTIME_MONITORING, 켜는 날부터) → 12-17 까지 0달러.
-# CI 는 이 파일의 변경을 적용하지 못한다(ci-deny: UpdateDetector 거부) → 사람이 로컬에서 apply(README 「CI로 적용되지 않는 변경」).
+# CI 는 이 파일의 변경을 적용하지 못한다(ci-deny: UpdateDetector 거부) → 사람이 로컬에서 apply(docs/operations.md 「CI로 적용되지 않는 변경」).
 #
 # 기능은 하나씩 명시한다. 적지 않으면 AWS 기본값을 따라 켜질 수 있어 비용이 코드에 드러나지 않는다.
 # EKS_RUNTIME_MONITORING(옛 이름)은 RUNTIME_MONITORING 과 함께 적으면 오류라 적지 않는다.

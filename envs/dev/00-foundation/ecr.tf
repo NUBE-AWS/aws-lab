@@ -7,7 +7,7 @@
 #   public.ecr.aws/docker/library/<이미지> 를 받는다(#27 결정 1, 토큰 · 비밀 하나 절약).
 # - 접두어 목록은 20-cluster 노드 역할의 권한 범위(repository/<접두어>/*)와 같아야 한다.
 #   노드 역할에 없는 접두어의 원본은 처음 받을 때 거부된다 → 출력 cache_prefixes 와 대조.
-# - 캐시가 처음 받을 때 자동으로 만드는 저장소는 Terraform 상태 밖이다. 이 스택을 지워도 남는다(README 정리 절차).
+# - 캐시가 처음 받을 때 자동으로 만드는 저장소는 Terraform 상태 밖이다. 이 스택을 지워도 남는다(docs/operations.md 정리 절차).
 
 variable "cache_prefixes" {
   description = "ECR repository prefix per upstream registry that needs no credentials. 20-cluster node role permissions and chart values must use the same prefixes."

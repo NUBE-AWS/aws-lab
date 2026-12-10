@@ -2,7 +2,7 @@
 
 EKS 클러스터 · 시스템 노드 그룹 · 애드온 · Karpenter(AWS 쪽). **매일 켜고 작업 뒤 지우는 스택**이다(설계 3.2 · 3.3).
 
-켜기 · 끄기는 저장소 README 「매일 켜기 · 끄기」(#41): 아침 `terraform-apply` 수동 실행(`UP`), 작업 뒤 `emergency-down`(`DOWN`).
+켜기 · 끄기는 [운영 안내](../../../docs/operations.md) 「매일 켜기 · 끄기」(#41): 아침 `terraform-apply` 수동 실행(`UP`), 작업 뒤 `emergency-down`(`DOWN`).
 
 ## 켜기 전에
 

@@ -13,7 +13,7 @@
 # - 동시 실행: 예약하지 않는다 — 이 계정 한도가 10 이라 예약하면 거부된다(#173 검토 3). 비용 상한은 Anthropic 콘솔 월 한도 +
 #   max_tokens 600.
 # - 비용: Lambda · SNS 는 무료 범위 수준. API 요금은 AWS 크레딧이 아니라 Anthropic 계정 청구.
-# - 메일 구독: Terraform 밖(#26 — 메일 주소를 공개 저장소에 두지 않음). README 「경보 메일 구독」.
+# - 메일 구독: Terraform 밖(#26 — 메일 주소를 공개 저장소에 두지 않음). docs/operations.md 「경보 메일 구독」.
 # - Slack(#182): 메일을 보낸 뒤 같은 내용을 Incoming Webhook 으로도 보낸다. Webhook URL 은 아래 빈 비밀에 사람이 넣는다.
 
 locals {
@@ -24,7 +24,7 @@ locals {
 # ── Slack Webhook URL 빈 비밀(#182) ───────────────────────────────
 # - 이름을 aws-lab/ 접두어 밖에 둔다: External Secrets 역할이 aws-lab/* 를 통째로 읽기 때문(20-cluster/pod-identity.tf).
 #   클러스터는 이 값을 쓸 일이 없다 → 이 Lambda 역할만 읽는 비밀. (URL 을 알면 누구나 그 채널에 글을 쓸 수 있다 — 가짜 경보)
-# - 값(URL)은 사람이 넣는다(README). 값이 없으면 Lambda 는 Slack 을 건너뛰고 메일만 보낸다.
+# - 값(URL)은 사람이 넣는다(docs/operations.md). 값이 없으면 Lambda 는 Slack 을 건너뛰고 메일만 보낸다.
 # - 00-foundation(상시) — 삭제 대기 30일 동안 같은 이름을 다시 만들 수 없어 매일 지우는 스택에 두지 않는다(app-secrets.tf 와 같음).
 # - 암호화는 AWS 관리형 키(app-secrets.tf 의 #80 결정과 같은 이유). 비용 월 0.40달러.
 #trivy:ignore:AWS-0098

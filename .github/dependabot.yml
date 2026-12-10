@@ -4,7 +4,7 @@
 # - 범위는 github-actions 만. Terraform 공급자 · 모듈 판은 .terraform.lock.hcl 과 plan 확인이 필요해 사람이 올린다.
 # - cooldown: 새 판이 나온 뒤 7일 기다린다 — 탈취된 판이 곧바로 들어오지 않게(공급망 사고는 대개 며칠 안에 발견된다).
 # - 한 주에 PR 하나로 묶는다(액션 4~5개가 각각 PR 을 열면 승인 · plan 을 여러 번 해야 함).
-# - Dependabot 이 연 PR 은 Actions Secrets 를 받지 못해 terraform-plan 이 실패할 수 있다 → README 「Dependabot PR」.
+# - Dependabot 이 연 PR 은 Actions Secrets 를 받지 못해 terraform-plan 이 실패할 수 있다 → docs/operations.md 「Dependabot PR」.
 
 version: 2
 updates:

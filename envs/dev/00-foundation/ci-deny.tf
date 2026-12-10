@@ -1,6 +1,6 @@
 # CI 역할의 명시적 거부(설계 7.4 · 가이드 6.7, #40). 명시적 거부는 같은 역할의 관리형 정책 허용보다 우선한다.
 #
-# 이 파일이 들어간 뒤 CI(apply 역할)로는 적용되지 않아 「사람이 로컬에서 apply」해야 하는 변경(README):
+# 이 파일이 들어간 뒤 CI(apply 역할)로는 적용되지 않아 「사람이 로컬에서 apply」해야 하는 변경(docs/operations.md):
 # - github-oidc.tf 의 plan · apply 역할(신뢰 정책 · 인라인 정책 · 정책 연결 · 삭제), OIDC 공급자
 # - 이 파일 자체
 # - CloudTrail 추적의 중지 · 삭제 · 설정 변경(cloudtrail.tf), GuardDuty 탐지기 · 기능 변경(guardduty.tf)

@@ -24,7 +24,7 @@ resource "aws_accessanalyzer_analyzer" "external" {
 # - 이 3개 역할의 신뢰 정책을 넓히는 변경(sub 조건 완화 등)은 보관 규칙이 아니라 watch.tf 의 ci-role-change 규칙이 알린다
 #   (UpdateAssumeRolePolicy). sub 조건 자체는 보관 규칙 필터 키에 없다(문서 「filter keys」).
 # - 보관 규칙은 만든 뒤 새로 생기는 결과에만 적용된다. 첫 적용 때 이미 생긴 결과는
-#   apply-archive-rule 로 한 번 적용한다(README 「Access Analyzer」).
+#   apply-archive-rule 로 한 번 적용한다(docs/operations.md 「Access Analyzer」).
 resource "aws_accessanalyzer_archive_rule" "github_oidc_roles" {
   analyzer_name = aws_accessanalyzer_analyzer.external.analyzer_name
   rule_name     = "github-actions-oidc-roles"

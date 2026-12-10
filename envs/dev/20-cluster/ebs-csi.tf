@@ -5,7 +5,7 @@
 # - 신뢰 정책은 karpenter.tf 와 같은 방식: 이 클러스터 · 네임스페이스 · ServiceAccount 만 역할을 맡는다.
 # - 테인트: 컨트롤러 기본 tolerations 에 CriticalAddonsOnly 가 있고 노드 DaemonSet 은 tolerateAllTaints 기본 true
 #   (v1.68.1-eksbuild.1 설정 스키마, 2026-11-27 조회). tolerations 를 직접 적으면 기본값을 덮어쓰므로 적지 않는다.
-# - ⚠️ 이 드라이버가 PVC 로 만드는 EBS 볼륨은 Terraform 상태 밖이다. 클러스터를 지우기 전에 PVC 를 지운다(README).
+# - ⚠️ 이 드라이버가 PVC 로 만드는 EBS 볼륨은 Terraform 상태 밖이다. 클러스터를 지우기 전에 PVC 를 지운다(docs/operations.md).
 
 locals {
   ebs_csi_namespace       = "kube-system"
