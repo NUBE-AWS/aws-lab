@@ -7,7 +7,7 @@
 """
 import os
 
-from diagrams import Cluster, Diagram, Edge
+from diagrams import Cluster, Diagram, Edge, Node
 from diagrams.aws.compute import ECR, EKS, Lambda
 from diagrams.aws.cost import Budgets
 from diagrams.aws.database import RDS
@@ -24,33 +24,40 @@ from diagrams.saas.chat import Slack
 FONT = "Malgun Gothic"
 IMAGES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "images")
 
-graph_attr = {"fontname": FONT, "fontsize": "22", "pad": "0.4", "nodesep": "0.35", "ranksep": "1.0", "splines": "spline"}
-node_attr = {"fontname": FONT, "fontsize": "12"}
-edge_attr = {"fontname": FONT, "fontsize": "11"}
+# GitHub README 는 그림을 폭 900px 안팎으로 줄여 보여 준다. 줄어든 뒤에도 읽히게 글자를 크게 둔다.
+# diagrams 는 아이콘 노드의 높이를 13pt 글자 기준(1.9in + 줄마다 0.4in)으로 잡고, 선의 글자 크기는
+# 선마다 13pt 로 덮어쓴다 — 그래서 두 기본값을 여기서 바꾼다.
+Node._height = 2.3
+Edge._default_edge_attrs = {**Edge._default_edge_attrs, "fontname": FONT, "fontsize": "22"}
+
+graph_attr = {"fontname": FONT, "fontsize": "34", "pad": "0.3", "nodesep": "0.9", "ranksep": "1.6", "splines": "spline"}
+node_attr = {"fontname": FONT, "fontsize": "24", "imagepos": "tc"}
+edge_attr = {"penwidth": "2"}
+CLUSTER = {"fontname": FONT, "fontsize": "24", "labeljust": "l"}
 
 with Diagram("aws-lab — EKS 위의 업무 앱 세 개", filename=os.path.join(IMAGES, "architecture"), outformat="png",
-             show=False, direction="LR", graph_attr=graph_attr, node_attr=node_attr, edge_attr=edge_attr):
-    with Cluster("바깥"):
+             show=False, direction="TB", graph_attr={**graph_attr, "nodesep": "1.3"}, node_attr=node_attr, edge_attr=edge_attr):
+    with Cluster("바깥", graph_attr=CLUSTER):
         admins = Users("관리자 PC 2대\n(허용 주소만)")
         gh = Github("GitHub\nPR · Actions")
 
-    with Cluster("AWS 서울 리전 · 계정 1개"):
+    with Cluster("AWS 서울 리전 · 계정 1개", graph_attr=CLUSTER):
         dns = Route53("Route 53\naws.nube.it.kr")
         login = Cognito("Cognito\nMFA 필수")
 
-        with Cluster("VPC · 가용 영역 3개"):
-            with Cluster("공개 서브넷"):
+        with Cluster("VPC · 가용 영역 3개", graph_attr=CLUSTER):
+            with Cluster("공개 서브넷", graph_attr=CLUSTER):
                 alb = ALB("ALB · ACM TLS\nGateway API")
                 nat = NATGateway("NAT 1개")
-            with Cluster("사설 서브넷 — EKS (관리형 노드 2대 + Karpenter)"):
-                eks = EKS("EKS 컨트롤 플레인\n(허용 주소만)")
-                argo = Argocd("Argo CD\nKyverno · External Secrets")
-                with Cluster("업무 앱 — 기본 거부 NetworkPolicy"):
+            with Cluster("사설 서브넷 — EKS (관리형 노드 2대 + Karpenter)", graph_attr=CLUSTER):
+                eks = EKS("EKS API\n(허용 주소만)")
+                argo = Argocd("Argo CD\nKyverno · ESO")
+                with Cluster("업무 앱 — 기본 거부 NetworkPolicy", graph_attr=CLUSTER):
                     apps = [Pod("NetBox"), Pod("GLPI"), Pod("n8n")]
-            with Cluster("DB 서브넷 — 인터넷 경로 없음"):
+            with Cluster("DB 서브넷 — 인터넷 경로 없음", graph_attr=CLUSTER):
                 db = RDS("RDS\nPostgreSQL 17 · MariaDB 11.8")
 
-        with Cluster("비밀 · 이미지"):
+        with Cluster("비밀 · 이미지", graph_attr=CLUSTER):
             secrets = SecretsManager("Secrets Manager\n+ KMS")
             ecr = ECR("ECR 캐시")
 
@@ -67,7 +74,7 @@ with Diagram("aws-lab — EKS 위의 업무 앱 세 개", filename=os.path.join(
 
 with Diagram("aws-lab — 경보가 사람에게 닿는 경로", filename=os.path.join(IMAGES, "alerting"), outformat="png",
              show=False, direction="LR", graph_attr=graph_attr, node_attr=node_attr, edge_attr=edge_attr):
-    with Cluster("경보 출처"):
+    with Cluster("경보 출처", graph_attr=CLUSTER):
         gd = Guardduty("GuardDuty\n런타임 탐지")
         trail = Cloudtrail("CloudTrail\n관리자 권한 사용")
         cw = Cloudwatch("CloudWatch\nSLO · 자원 경보")
