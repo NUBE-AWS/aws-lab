@@ -104,7 +104,7 @@ variable "root_path" {
   default     = "gitops/root"
 }
 
-# 개인 값 — 코드에 적지 않는다. 로컬은 적용하는 창에서 $env:TF_VAR_allowed_cidrs 로 준다(README).
+# 개인 값 — 코드에 적지 않는다. 로컬은 적용하는 창에서 $env:TF_VAR_allowed_cidrs 로 준다(docs/operations.md).
 # CI(#93 이후)는 Secret TF_VAR_CLUSTER_PUBLIC_ACCESS_CIDRS(엔드포인트 허용 주소, 같은 두 사람의 /32)를 이 변수에도 넣는 안(#93에서 확정) — destroy 때도 필요.
 # 이 값은 Terraform 상태와 루트 Application 객체에 남는다(공개 저장소에는 올라가지 않음).
 variable "allowed_cidrs" {

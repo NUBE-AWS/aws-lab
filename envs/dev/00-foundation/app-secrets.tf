@@ -8,7 +8,7 @@
 #   매일 지우는 스택에 두면 다음 날 생성이 실패한다. 값도 매일 유지되어야 한다(secret-key 가 바뀌면 세션이 끊기고,
 #   db 는 스냅샷에서 복원한 DB 의 비밀번호와 맞아야 한다).
 # - 삭제 대기(recovery_window_in_days)는 기본 30일(#80 결정) — 실수로 지운 비밀을 되살릴 여유.
-# - 값 넣기: secret-key · glpi admin · n8n encryption-key · owner · anthropic-api-key 는 사람이 한 번(README 「앱 비밀 값 넣기」),
+# - 값 넣기: secret-key · glpi admin · n8n encryption-key · owner · anthropic-api-key 는 사람이 한 번(docs/operations.md 「앱 비밀 값 넣기」),
 #   db 는 db-account Job(gitops 단계).
 # - 비용: 비밀 하나 월 0.40달러 → 10개 월 4.00달러(만드는 순간부터).
 # - GLPI(#148)

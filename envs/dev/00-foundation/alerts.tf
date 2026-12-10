@@ -4,7 +4,7 @@
 # 메일 구독은 Terraform 밖에서 각자 만든다(#26 결정 2, A안).
 # - 메일 주소는 개인 정보라 공개 저장소에 커밋하지 않는다.
 # - *.auto.tfvars 로 두면 CI(자동 apply)에는 그 값이 없어 구독을 실제로 지운다.
-# - 절차는 README 「경보 메일 구독」.
+# - 절차는 docs/operations.md 「경보 메일 구독」.
 #
 # 주제 암호화(AWS-0095)는 하지 않는다 — CMK 로 암호화하면 CloudWatch · Budgets 에 키 사용 권한을
 # 따로 열어야 하고, AWS 관리형 키(alias/aws/sns)는 이 서비스들이 쓸 수 없다. 내용은 경보 문구뿐이다.

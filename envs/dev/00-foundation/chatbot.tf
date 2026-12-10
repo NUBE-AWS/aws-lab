@@ -7,7 +7,7 @@
 # - 채널은 운영 채널(경보 요약의 ops 와 같은 채널) — 요약 글과 그래프가 나란히 온다.
 # - 워크스페이스 · 채널 ID 는 공개 저장소에 적지 않는다: CI 는 GitHub Secrets → TF_VAR_*, 로컬은 Git 제외 *.auto.tfvars.
 #   값이 없으면 plan 이 「No value for required variable」로 멈춘다(빈 값으로 채널 설정을 지우는 일이 없게).
-# - 사람이 먼저: 콘솔 「Configure new client → Slack」으로 워크스페이스를 승인해야 채널 설정을 만들 수 있다(README).
+# - 사람이 먼저: 콘솔 「Configure new client → Slack」으로 워크스페이스를 승인해야 채널 설정을 만들 수 있다(docs/operations.md).
 
 # 주제 암호화(AWS-0095)는 하지 않는다 — aws-lab-alerts 와 같은 이유(CloudWatch 가 CMK 없이 발행, 내용은 경보 문구뿐).
 #trivy:ignore:AWS-0095

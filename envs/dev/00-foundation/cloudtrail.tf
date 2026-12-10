@@ -165,7 +165,7 @@ resource "aws_cloudtrail" "main" {
   # - 대상은 상태 버킷 하나(local.state_bucket, github-oidc.tf — bootstrap 과 같은 이름 규칙). 건수 요금이라
   #   첫 달 청구서에서 금액을 확인한다. 끝의 「/」는 버킷 안의 모든 객체라는 뜻이다.
   # - 이 블록을 바꾸면 PutEventSelectors 가 불린다. CI apply 역할은 이 호출을 거부하므로(ci-deny.tf
-  #   DenyCloudTrailStopOrDelete) 사람이 로컬에서 00-foundation 을 apply 한다(README 「CI로 적용되지 않는 변경」).
+  #   DenyCloudTrailStopOrDelete) 사람이 로컬에서 00-foundation 을 apply 한다(docs/operations.md 「CI로 적용되지 않는 변경」).
   event_selector {
     read_write_type           = "All"
     include_management_events = true
