@@ -73,6 +73,13 @@ locals {
         requestParameters = { groupName = ["aws-lab-admins"] }
       }
     }
+    # 계정 비밀번호 정책(password-policy.tf, #109)을 약하게 바꾸거나 지우는 것 — 권한을 얻은 공격자가 흔적을 줄이려
+    # 보안 설정부터 낮추는 경로. Terraform apply 로 바뀔 때도 울린다(정상).
+    password-policy-change = {
+      source        = ["aws.iam"]
+      "detail-type" = ["AWS API Call via CloudTrail"]
+      detail        = { eventName = ["UpdateAccountPasswordPolicy", "DeleteAccountPasswordPolicy"] }
+    }
     # 관리 역할 전환(human-roles.tf, #82). STS 이벤트는 부른 엔드포인트의 리전에 기록된다 — CLI(서울 지역 엔드포인트)는
     # 서울, 콘솔 역할 전환은 us-east-1 일 수 있다. api_rules 는 us-east-1 규칙과 서울 수신 규칙 양쪽에 들어가 둘 다 잡는다.
     human-admin-assume = {

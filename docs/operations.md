@@ -452,6 +452,7 @@ NetBox 데이터 품질 점검은 결과가 바뀔 때만 알립니다. 정상�
 | `ci-role-change` · `oidc-provider-change` | `GitHubActions*` 역할 · OIDC 공급자 변경 |
 | `human-admin-assume` | 관리 역할 `aws-lab-admin`으로 전환(#82). 본인이 apply하려고 전환했으면 넘어갑니다 |
 | `admin-group-change` | `aws-lab-admins`에 사용자 넣기, 그룹 정책 변경 · 삭제 · 관리형 정책 붙이기 · 떼기, 그룹 삭제(빼기는 알리지 않음) |
+| `password-policy-change` | 계정 비밀번호 정책 변경 · 삭제(#109) — Terraform apply 로 바뀔 때도 옴 |
 | `cloudtrail-stop-delete` · `log-bucket-policy` | CloudTrail 중지 · 삭제 · 설정 변경, 로그 버킷 정책 · 수명 주기 · 버전 관리 변경 |
 | `guardduty-disable` · `kms-key-disable` | GuardDuty 탐지기 변경 · 삭제, KMS 키 비활성화 · 삭제 예약 |
 | `guardduty-finding` | GuardDuty 결과(Medium 이상) |
