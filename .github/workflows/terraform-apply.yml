@@ -323,7 +323,7 @@ jobs:
           echo "| \`$s\` | ✅ $counts |" >> "$GITHUB_STEP_SUMMARY"
           echo "적용 완료 — $counts"
 
-      # 입구 점검(#248) — LBC 웹훅 인증서가 맞는지, Gateway · TargetGroupBinding 이 HTTPRoute 수만큼 준비됐는지.
+      # 입구 점검(#248) — Gateway · TargetGroupBinding 이 HTTPRoute 수만큼 준비됐는지(웹훅 인증서는 cert-manager, #274).
       # 25-addons 가 「변경 없음」이어도 돈다. 실패하면 실패 경보(#203)가 가고, 복구는 #248 「복구」.
       - name: 입구 점검(#248)
         if: steps.addons.outputs.run == 'true'

@@ -53,6 +53,7 @@ variable "platform_source_repos" {
     "https://aws.github.io/eks-charts",                # AWS Load Balancer Controller 3.7.0
     "https://kubernetes-sigs.github.io/external-dns/", # external-dns 1.24.0
     "https://charts.external-secrets.io",              # External Secrets 2.15.0
+    "https://charts.jetstack.io",                      # cert-manager v1.21.3 — LBC 웹훅 인증서(#274)
     "public.ecr.aws/karpenter",                        # Karpenter 1.15.3(OCI, oci:// 없이 — Argo CD 렌더링 확인)
   ]
 
