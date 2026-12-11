@@ -1,0 +1,85 @@
+# wave 11 — cert-manager(#274). AWS Load Balancer Controller 웹훅 인증서를 발급 · 주입한다.
+# - 왜: LBC 차트는 enableCertManager 가 꺼져 있으면 렌더링할 때마다 자체 서명 CA 를 새로 만든다(차트 _helpers.tpl 의 genCA).
+#   기존 Secret 을 재사용하는 keepTLSSecret 은 Helm lookup 이라 클러스터 밖에서 렌더링하는 Argo CD 에서는 동작하지 않는다.
+#   그래서 동기화가 여러 번 도는 첫 설치에서 웹훅 caBundle · 인증서 Secret 이 서로 다른 렌더링 값으로 들어가 TargetGroupBinding
+#   생성이 x509 오류로 막혔다(#248 · #274). cert-manager 를 쓰면 LBC 렌더링에 무작위 값이 없다 — 인증서는 cert-manager 가
+#   한 번 발급해 Secret 에 두고, 웹훅 caBundle 은 cainjector 가 그 Secret 의 CA 로 채운다.
+# - 차트 1.21.3(앱 v1.21.3, 2026-10-23 배포). crds.enabled: CRD 를 이 차트가 설치한다.
+# - 네임스페이스 kube-system: LBC 와 같은 곳. Kyverno 웹훅 · 보안 등급 · PSA 예외가 이미 걸린 시스템 네임스페이스라
+#   새 네임스페이스 예외(프로젝트 목적지 · 등급 정책 · PSA 라벨)를 더하지 않는다.
+# - 이미지: quay.io/jetstack/* → quay pull-through 캐시. 차트가 「imageRegistry/imageNamespace/name:tag@digest」로 잇는다.
+#   digest 는 quay 의 다중 아키텍처 인덱스(2026-12-11 조회). 판을 올릴 때 차트 판 · 태그 · digest 다섯 개를 함께 바꾼다.
+# - 관리형 노드의 CriticalAddonsOnly 테인트 — 컨트롤러 · 웹훅 · cainjector · startupapicheck 의 tolerations 가 따로라 넷 다 적는다.
+# - 웹훅 포트 10250(차트 기본 securePort)은 노드 보안 그룹에 「Cluster API to node kubelets」로 열려 있다(2026-12-11 조회).
+#   Karpenter 노드도 같은 보안 그룹(karpenter.sh/discovery 태그)을 쓴다.
+# - startupapicheck: 차트의 post-install 훅 Job → Argo CD 에서는 PostSync 훅. 웹훅이 응답할 때까지 확인한다.
+# - 삭제 단계 3: LBC 와 함께 지운다. AWS 자원이 없다.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cert-manager
+  namespace: argocd
+  labels:
+    aws-lab/down-stage: "3"
+  annotations:
+    argocd.argoproj.io/sync-wave: "11"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://charts.jetstack.io
+    chart: cert-manager
+    targetRevision: v1.21.3
+    helm:
+      valuesObject:
+        crds:
+          enabled: true
+        imageRegistry: {{ required "ecrRegistry 가 비어 있습니다(25-addons 값)" .Values.ecrRegistry }}/quay
+        imageNamespace: jetstack
+        image:
+          tag: v1.21.3
+          digest: sha256:9f4f96a33c7774cef24466fcd85031997531a03a8d117f151126baa8d1290dcc
+        tolerations:
+          - key: CriticalAddonsOnly
+            operator: Exists
+        webhook:
+          image:
+            tag: v1.21.3
+            digest: sha256:055ac8e9de6a0ba6763794838fe38944acc650f68ebe1b01dd8be079e580f458
+          tolerations:
+            - key: CriticalAddonsOnly
+              operator: Exists
+        cainjector:
+          image:
+            tag: v1.21.3
+            digest: sha256:083d0e906f8eb44e255fe4ff817ae54e49f9ed82e22f1011bb4e9e4f4b8a641f
+          tolerations:
+            - key: CriticalAddonsOnly
+              operator: Exists
+        acmesolver: # 쓰지 않지만 컨트롤러 인수에 이미지 주소가 들어간다 — 캐시 주소로 둔다
+          image:
+            tag: v1.21.3
+            digest: sha256:c8c1225bb2fe8ab37a330b77f0d8c2ee6a41210fcb54fc07ca606ab9a022b8b7
+        startupapicheck:
+          image:
+            tag: v1.21.3
+            digest: sha256:1c519d4afca1413d1e4ccd78bdc756184418ab55a34569a3b3de39d32f9974e1
+          tolerations:
+            - key: CriticalAddonsOnly
+              operator: Exists
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+    syncOptions:
+      - ServerSideApply=true # CRD 가 커서 클라이언트 측 적용의 last-applied 주석 크기 제한에 걸릴 수 있다
+    retry: # 첫 설치에서 CRD 등록 전에 자원을 만들다 실패하면 다시 시도한다. 횟수 · 간격은 platform-jobs 와 같은 값
+      limit: 5
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
