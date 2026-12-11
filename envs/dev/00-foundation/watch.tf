@@ -80,6 +80,16 @@ locals {
       "detail-type" = ["AWS API Call via CloudTrail"]
       detail        = { eventName = ["UpdateAccountPasswordPolicy", "DeleteAccountPasswordPolicy"] }
     }
+    # 관리 역할 전환(human-roles.tf, #82). STS 이벤트는 부른 엔드포인트의 리전에 기록된다 — CLI(서울 지역 엔드포인트)는
+    # 서울, 콘솔 역할 전환은 us-east-1 일 수 있다. api_rules 는 us-east-1 규칙과 서울 수신 규칙 양쪽에 들어가 둘 다 잡는다.
+    human-admin-assume = {
+      source        = ["aws.sts"]
+      "detail-type" = ["AWS API Call via CloudTrail"]
+      detail = {
+        eventName         = ["AssumeRole"]
+        requestParameters = { roleArn = ["arn:aws:iam::${local.account_id}:role/aws-lab-admin"] }
+      }
+    }
   }
 
   login_rules = {

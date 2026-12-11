@@ -5,6 +5,7 @@
 # - 이 파일 자체
 # - CloudTrail 추적의 중지 · 삭제 · 설정 변경(cloudtrail.tf), GuardDuty 탐지기 · 기능 변경(guardduty.tf)
 # - aws-lab-admins 그룹에 사용자 추가(원래 사람이 콘솔에서 한다, #50)
+# - 사람 역할 aws-lab-view · aws-lab-admin(신뢰 정책 · 정책 연결 · 삭제, human-roles.tf, #82)
 # 처음 넣는 적용은 아직 거부가 없으므로 CI 에서도 성공한다.
 #
 # 닫지 못하는 것: 거부 목록 밖의 호출은 apply 역할(AdministratorAccess)에 그대로 열려 있다. 완화일 뿐 사라지지 않는다.
@@ -107,6 +108,25 @@ data "aws_iam_policy_document" "apply_deny" {
     effect    = "Deny"
     actions   = ["iam:AddUserToGroup"]
     resources = [aws_iam_group.cluster_admins.arn]
+  }
+
+  # 사람 역할(human-roles.tf, #82). CI 가 관리 역할을 맡거나, 읽기 역할에 권한을 붙이거나, 신뢰 정책을 넓혀
+  # 사람 역할을 우회 경로로 만들지 못하게 한다. 맡기는 신뢰 정책의 MFA 조건으로도 막히지만 명시적으로 한 번 더 막는다.
+  statement {
+    sid    = "DenyHumanRoleUseOrChange"
+    effect = "Deny"
+    actions = [
+      "sts:AssumeRole",
+      "iam:UpdateAssumeRolePolicy",
+      "iam:PutRolePolicy",
+      "iam:DeleteRolePolicy",
+      "iam:AttachRolePolicy",
+      "iam:DetachRolePolicy",
+      "iam:PutRolePermissionsBoundary",
+      "iam:DeleteRolePermissionsBoundary",
+      "iam:DeleteRole",
+    ]
+    resources = [aws_iam_role.human_view.arn, aws_iam_role.human_admin.arn]
   }
 }
 
