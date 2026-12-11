@@ -72,3 +72,13 @@ output "alarm_graphs_topic_arn" {
   description = "경보 그래프 SNS 주제(#209) — CloudWatch 경보가 aws-lab-alerts 와 함께 보낸다(Chatbot → Slack 그래프). 30-data 가 읽는다"
   value       = aws_sns_topic.alarm_graphs.arn
 }
+
+output "human_view_role_arn" {
+  description = "읽기 역할 aws-lab-view — 각자 ~/.aws/config 의 role_arn 에 넣는다(#82). 계정 ID 가 들어 있어 공개 저장소에 적지 않는다"
+  value       = aws_iam_role.human_view.arn
+}
+
+output "human_admin_role_arn" {
+  description = "관리 역할 aws-lab-admin(세션 1시간) — 각자 ~/.aws/config 의 role_arn 에 넣는다(#82)"
+  value       = aws_iam_role.human_admin.arn
+}

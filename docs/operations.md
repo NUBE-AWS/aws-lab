@@ -45,6 +45,31 @@ Copy-Item backend.hcl.example backend.hcl
 # backend.hcl 의 bucket 을 state_bucket 값으로 바꾼다
 ```
 
+## 사람 역할 전환 (#82)
+
+사람은 IAM 사용자로 로그인한 뒤 일에 맞는 역할로 전환합니다. 조회와 `terraform plan`은 읽기 역할 `aws-lab-view`(ReadOnlyAccess)로, `apply`와 콘솔 변경은 관리 역할 `aws-lab-admin`(AdministratorAccess)으로 합니다. 두 역할 모두 MFA로 인증한 세션에서만 맡을 수 있고, 세션은 1시간이면 끝납니다. 전환할 수 있는 사람은 그룹 `aws-lab-admins`의 멤버뿐입니다(`00-foundation/human-roles.tf`).
+
+CLI는 `aws login`으로 받은 프로필을 원본으로 두고, 역할 프로필 두 개를 `~/.aws/config`에 더합니다. 역할 ARN은 `00-foundation`의 출력 `human_view_role_arn` · `human_admin_role_arn`에 있습니다. 계정 ID가 들어 있으니 공개 저장소에는 적지 않습니다.
+
+```ini
+[profile aws-lab-view]
+role_arn = <human_view_role_arn 출력>
+source_profile = <aws login 한 프로필>
+region = ap-northeast-2
+
+[profile aws-lab-admin]
+role_arn = <human_admin_role_arn 출력>
+source_profile = <aws login 한 프로필>
+region = ap-northeast-2
+```
+
+```powershell
+$env:AWS_PROFILE = "aws-lab-admin"
+aws sts get-caller-identity          # Arn 이 assumed-role/aws-lab-admin/... 이면 전환된 것
+```
+
+콘솔에서는 오른쪽 위 계정 메뉴의 「역할 전환」에서 계정 ID와 역할 이름을 넣습니다. 관리 역할로 전환할 때마다 감시 규칙 `human-admin-assume`이 메일을 보냅니다.
+
 ## 스택 작업
 
 ```powershell
@@ -118,6 +143,7 @@ CI 역할에는 명시적 거부가 붙어 있습니다(`00-foundation/ci-deny.t
 |---|---|
 | plan · apply 역할(신뢰 정책 · 인라인 정책 · 정책 연결 · 삭제), OIDC 공급자 | `github-oidc.tf` |
 | 거부 문장 자체 | `ci-deny.tf` |
+| 사람 역할 `aws-lab-view` · `aws-lab-admin`(신뢰 정책 · 정책 연결 · 삭제) | `human-roles.tf` |
 | CloudTrail 추적 설정 · 중지 · 삭제 | `cloudtrail.tf` |
 | GuardDuty 탐지기 · 기능 켜고 끄기 | `guardduty.tf` |
 
@@ -424,6 +450,7 @@ NetBox 데이터 품질 점검은 결과가 바뀔 때만 알립니다. 정상�
 | `console-login-no-mfa` | MFA 없는 콘솔 로그인 |
 | `iam-credential-create` | IAM 사용자 · 접근 키 · 로그인 프로필 생성 |
 | `ci-role-change` · `oidc-provider-change` | `GitHubActions*` 역할 · OIDC 공급자 변경 |
+| `human-admin-assume` | 관리 역할 `aws-lab-admin`으로 전환(#82). 본인이 apply하려고 전환했으면 넘어갑니다 |
 | `admin-group-change` | `aws-lab-admins`에 사용자 넣기, 그룹 정책 변경 · 삭제 · 관리형 정책 붙이기 · 떼기, 그룹 삭제(빼기는 알리지 않음) |
 | `cloudtrail-stop-delete` · `log-bucket-policy` | CloudTrail 중지 · 삭제 · 설정 변경, 로그 버킷 정책 · 수명 주기 · 버전 관리 변경 |
 | `guardduty-disable` · `kms-key-disable` | GuardDuty 탐지기 변경 · 삭제, KMS 키 비활성화 · 삭제 예약 |
