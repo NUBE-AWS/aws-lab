@@ -78,7 +78,8 @@ variable "enable_policy_event_logs" {
   type        = bool
   # 2026-12-02 18.2 시험에 한 번 켰다(#205) → 결과는 #102. 4분에 약 7MB(대부분 헬스 체크 · DNS 의 ACCEPT 줄,
   # 이 판에는 거부만 남기는 설정 없음) → 상시로 켜면 하루 수 GB 라 끈다. 다시 시험하는 날만 true 로 바꾸는 PR.
-  default = false
+  # 2026-12-14 발표 영상 촬영(#285)에 켠다 — 거부 판정을 CloudWatch Logs Insights 그래프로 찍은 뒤 false 로 되돌리는 PR.
+  default = true
 }
 
 # GuardDuty 런타임 에이전트 스위치(#231) — guardduty-agent.tf
